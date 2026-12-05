@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { query, queryString, type QueryRow, type SqlParameter } from "../lib/db";
-import { validateDiscordWebhook } from "../lib/security";
+import { query, queryString, type QueryRow, type SqlParameter } from "./_lib/db.js";
+import { validateDiscordWebhook } from "./_lib/security.js";
 
 const profileColumns = `id, email, discord_webhook_url,
   email_notifications_enabled, discord_notifications_enabled,

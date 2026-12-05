@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { query } from "../lib/db";
-import { validateDiscordWebhook } from "../lib/security";
+import { query } from "./_lib/db.js";
+import { validateDiscordWebhook } from "./_lib/security.js";
 
 type Channel = "discord" | "email" | "both";
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { query } from "../lib/db";
+import { query } from "./_lib/db.js";
 
 const actions = new Set(["relevant", "not_relevant", "applied"]);
 
