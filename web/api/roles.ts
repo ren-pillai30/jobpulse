@@ -35,7 +35,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const roles = await query(
       `SELECT j.id, j.title, j.company, j.location_raw, j.normalized_locations,
               j.apply_url, j.description_text, j.detected_track, j.detected_level,
-              j.min_experience_years, j.is_remote, j.last_seen_at,
+              j.min_experience_years, j.is_remote, j.last_seen_at, j.stipend_ctc_info,
               s.two_sentence_summary, s.key_requirements, a.match_score,
               d.action AS user_decision
        FROM jobs j

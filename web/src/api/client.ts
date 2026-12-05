@@ -1,4 +1,4 @@
-import type { Role } from "../types";
+import type { FeedbackAction, Role, UserProfile } from "../types";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 
@@ -22,24 +22,6 @@ export interface JobFilters {
   level?: string;
   location?: string;
   search?: string;
-}
-
-export interface UserProfile {
-  id: string;
-  email?: string;
-  discord_webhook_url?: string | null;
-  email_notifications_enabled?: boolean;
-  discord_notifications_enabled?: boolean;
-  track_preferences: string[];
-  level_preferences: string[];
-  target_locations: string[];
-  graduation_year?: number | null;
-  max_experience_years: number;
-  excluded_keywords: string[];
-  custom_career_urls: string[];
-  quiet_hours_start?: number | null;
-  quiet_hours_end?: number | null;
-  daily_alert_cap: number;
 }
 
 export async function fetchJobs(filters: JobFilters = {}): Promise<Role[]> {
@@ -66,7 +48,7 @@ export function saveProfile(profile: UserProfile): Promise<UserProfile> {
   });
 }
 
-export function submitFeedback(userId: string, jobId: string, action: "relevant" | "not_relevant" | "applied") {
+export function submitFeedback(userId: string, jobId: string, action: FeedbackAction) {
   return request<{ ok: boolean }>("/api/feedback", {
     method: "POST",
     body: JSON.stringify({ user_id: userId, job_id: jobId, action }),
