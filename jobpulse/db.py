@@ -61,6 +61,7 @@ class Database:
     def __init__(self, database_url: str = "sqlite:///./jobpulse.db"):
         self.database_url = database_url
         self.postgres = database_url.startswith("postgres")
+        self._connections = set()
         if not self.postgres:
             path = database_url.removeprefix("sqlite:///")
             if path != ":memory:":
@@ -72,33 +73,45 @@ class Database:
         if self.postgres:
             try:
                 import psycopg
-                conn = psycopg.connect(self.database_url)
+                from psycopg.rows import dict_row
+                conn = psycopg.connect(self.database_url, row_factory=dict_row)
             except Exception as exc:
                 raise RuntimeError("Neon/PostgreSQL connection is unavailable") from exc
+            self._connections.add(conn)
             try:
                 yield conn
             finally:
+                self._connections.discard(conn)
                 conn.close()
         else:
             conn = sqlite3.connect(self.path)
             conn.row_factory = sqlite3.Row
+            self._connections.add(conn)
             try:
                 yield conn
             finally:
+                self._connections.discard(conn)
                 conn.close()
+
+    def close(self) -> None:
+        for conn in tuple(self._connections):
+            conn.close()
+            self._connections.discard(conn)
 
     def init_db(self) -> None:
         if self.postgres:
             with self.connect() as conn:
                 with conn.cursor() as cursor:
                     cursor.execute("CREATE EXTENSION IF NOT EXISTS vector")
-                    for statement in SCHEMA.split(";"):
+                    postgres_schema = SCHEMA.replace("profile_embedding TEXT", "profile_embedding vector(384)")
+                    postgres_schema = postgres_schema.replace("embedding TEXT", "embedding vector(384)")
+                    for statement in postgres_schema.split(";"):
                         statement = statement.strip()
                         if statement:
                             cursor.execute(statement)
                     cursor.execute(
                         "CREATE INDEX IF NOT EXISTS jobs_embedding_hnsw "
-                        "ON jobs USING hnsw ((embedding::text::vector(384)))"
+                        "ON jobs USING hnsw (embedding vector_cosine_ops)"
                     )
                 conn.commit()
             return
@@ -106,31 +119,154 @@ class Database:
             conn.executescript(SCHEMA)
             conn.commit()
 
+    def _execute(self, conn, sql: str, params: Iterable[Any] = ()):
+        if self.postgres:
+            sql = sql.replace("?", "%s")
+        return conn.execute(sql, tuple(params))
+
+    def _executemany(self, conn, sql: str, params: Iterable[Iterable[Any]]) -> None:
+        if self.postgres:
+            sql = sql.replace("?", "%s")
+            with conn.cursor() as cursor:
+                cursor.executemany(sql, [tuple(row) for row in params])
+            return
+        conn.executemany(sql, [tuple(row) for row in params])
+
     def execute(self, sql: str, params: Iterable[Any] = ()) -> None:
         with self.connect() as conn:
-            conn.execute(sql, tuple(params))
+            self._execute(conn, sql, params)
+            conn.commit()
+
+    def executemany(self, sql: str, params: Iterable[Iterable[Any]]) -> None:
+        with self.connect() as conn:
+            self._executemany(conn, sql, params)
+            conn.commit()
+
+    def save_baseline_jobs(
+        self,
+        source_id: str,
+        rows: Iterable[Iterable[Any]],
+        fetched_at: str,
+    ) -> None:
+        rows = [tuple(row) for row in rows]
+        sql = """INSERT INTO jobs(
+            id,source_id,external_id,title,normalized_title,company,location_raw,
+            normalized_locations,is_remote,apply_url,status,consecutive_misses,
+            is_baseline,first_seen_at,last_seen_at
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET
+            title=excluded.title,
+            normalized_title=excluded.normalized_title,
+            company=excluded.company,
+            location_raw=excluded.location_raw,
+            normalized_locations=excluded.normalized_locations,
+            is_remote=excluded.is_remote,
+            apply_url=excluded.apply_url,
+            status='OPEN',
+            consecutive_misses=0,
+            is_baseline=1,
+            description_text=NULL,
+            embedding=NULL,
+            last_seen_at=excluded.last_seen_at,
+            closed_at=NULL"""
+        with self.connect() as conn:
+            if rows:
+                self._executemany(conn, sql, rows)
+            self._execute(
+                conn,
+                """UPDATE sources SET baseline_completed=1, rolling_job_count=?,
+                consecutive_fetch_failures=0, last_successful_fetch=? WHERE id=?""",
+                (len(rows), fetched_at, source_id),
+            )
+            conn.commit()
+
+    def save_source_jobs(
+        self,
+        source_id: str,
+        rows: Iterable[Iterable[Any]],
+        fetched_external_ids: set[str],
+        fetched_at: str,
+    ) -> None:
+        rows = [tuple(row) for row in rows]
+        sql = """INSERT INTO jobs(
+            id,source_id,external_id,title,normalized_title,company,location_raw,
+            normalized_locations,is_remote,apply_url,description_text,min_experience_years,
+            target_batches,detected_track,detected_level,stipend_ctc_info,status,
+            consecutive_misses,is_baseline,first_seen_at,last_seen_at
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET
+            title=excluded.title,
+            normalized_title=excluded.normalized_title,
+            company=excluded.company,
+            location_raw=excluded.location_raw,
+            normalized_locations=excluded.normalized_locations,
+            is_remote=excluded.is_remote,
+            apply_url=excluded.apply_url,
+            description_text=excluded.description_text,
+            min_experience_years=excluded.min_experience_years,
+            target_batches=excluded.target_batches,
+            detected_track=excluded.detected_track,
+            detected_level=excluded.detected_level,
+            stipend_ctc_info=excluded.stipend_ctc_info,
+            status='OPEN',
+            consecutive_misses=0,
+            last_seen_at=excluded.last_seen_at,
+            closed_at=NULL"""
+        with self.connect() as conn:
+            if rows:
+                self._executemany(conn, sql, rows)
+            self._execute(
+                conn,
+                """UPDATE sources SET baseline_completed=1, rolling_job_count=?,
+                consecutive_fetch_failures=0, last_successful_fetch=? WHERE id=?""",
+                (len(rows), fetched_at, source_id),
+            )
+            open_jobs = self._execute(
+                conn,
+                "SELECT id,external_id,consecutive_misses,closed_at FROM jobs WHERE source_id=? AND status='OPEN'",
+                (source_id,),
+            ).fetchall()
+            missing_updates = []
+            for job in open_jobs:
+                if job["external_id"] in fetched_external_ids:
+                    continue
+                misses = (job["consecutive_misses"] or 0) + 1
+                closed = misses >= 3
+                missing_updates.append(
+                    (misses, "CLOSED" if closed else "OPEN", fetched_at if closed else job["closed_at"], job["id"])
+                )
+            if missing_updates:
+                self._executemany(
+                    conn,
+                    "UPDATE jobs SET consecutive_misses=?,status=?,closed_at=? WHERE id=?",
+                    missing_updates,
+                )
             conn.commit()
 
     def fetchall(self, sql: str, params: Iterable[Any] = ()) -> list[dict[str, Any]]:
         with self.connect() as conn:
-            rows = conn.execute(sql, tuple(params)).fetchall()
+            rows = self._execute(conn, sql, params).fetchall()
             return [dict(row) for row in rows]
 
     def fetchone(self, sql: str, params: Iterable[Any] = ()) -> Optional[dict[str, Any]]:
         with self.connect() as conn:
-            row = conn.execute(sql, tuple(params)).fetchone()
+            row = self._execute(conn, sql, params).fetchone()
             return dict(row) if row else None
 
     def upsert_source(self, source: dict[str, Any]) -> None:
-        existing = self.fetchone("SELECT * FROM sources WHERE board_url = ?", (source["board_url"],))
-        if existing:
-            self.execute(
-                "UPDATE sources SET company_name=?, source_type=?, metadata=? WHERE board_url=?",
-                (source["company_name"], source["source_type"], json.dumps(source.get("metadata", {})), source["board_url"]),
-            )
-            return
         self.execute(
-            "INSERT INTO sources(id,company_name,source_type,board_url,metadata,created_at) VALUES(?,?,?,?,?,?)",
+            """INSERT INTO sources(id,company_name,source_type,board_url,metadata,created_at)
+            VALUES(?,?,?,?,?,?)
+            ON CONFLICT(board_url) DO UPDATE SET
+                company_name=CASE
+                    WHEN sources.company_name='Discovered Company'
+                        OR sources.company_name IS NULL
+                        OR sources.company_name=''
+                    THEN excluded.company_name
+                    ELSE sources.company_name
+                END,
+                source_type=excluded.source_type,
+                metadata=excluded.metadata""",
             (str(uuid.uuid4()), source["company_name"], source["source_type"], source["board_url"], json.dumps(source.get("metadata", {})), utcnow()),
         )
 
@@ -139,18 +275,21 @@ class Database:
         cutoff_jobs = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
         cutoff_decisions = (datetime.now(timezone.utc) - timedelta(days=60)).isoformat()
         with self.connect() as conn:
-            jobs = conn.execute(
+            jobs = self._execute(
+                conn,
                 "SELECT id FROM jobs WHERE status='CLOSED' AND COALESCE(closed_at,'') < ?",
                 (cutoff_jobs,),
             ).fetchall()
             job_ids = [row["id"] for row in jobs]
             for job_id in job_ids:
-                conn.execute("UPDATE jobs SET description_text=NULL, embedding=NULL WHERE id=?", (job_id,))
-            summaries_deleted = conn.execute(
+                self._execute(conn, "UPDATE jobs SET description_text=NULL, embedding=NULL WHERE id=?", (job_id,))
+            summaries_deleted = self._execute(
+                conn,
                 "DELETE FROM summaries WHERE job_id IN (SELECT id FROM jobs WHERE status='CLOSED' AND COALESCE(closed_at,'') < ?)",
                 (cutoff_jobs,),
             ).rowcount
-            decisions_deleted = conn.execute(
+            decisions_deleted = self._execute(
+                conn,
                 "DELETE FROM decisions WHERE created_at < ?", (cutoff_decisions,)
             ).rowcount
             conn.commit()

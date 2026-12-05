@@ -1,6 +1,7 @@
 import json
 import math
 import re
+from functools import lru_cache
 from typing import Iterable
 
 
@@ -13,6 +14,39 @@ SKILLS_60 = [
     "Jenkins","Prometheus","Grafana","OpenTelemetry","Nginx","Webpack","Next.js","Selenium","JUnit",
     "DynamoDB","Cassandra","S3","Lambda","Figma","Unity","Unreal",
 ]
+
+
+@lru_cache(maxsize=1)
+def _load_embedder():
+    from sentence_transformers import SentenceTransformer
+
+    from .config import Settings
+
+    return SentenceTransformer(Settings().embedding_model)
+
+
+@lru_cache(maxsize=1)
+def _load_cross_encoder():
+    from sentence_transformers import CrossEncoder
+
+    from .config import Settings
+
+    return CrossEncoder(Settings().cross_encoder_model)
+
+
+def embed(text: str | list[str]) -> list[float] | list[list[float]]:
+    result = _load_embedder().encode(text)
+    if isinstance(text, str):
+        return result.tolist()
+    return [vector.tolist() for vector in result]
+
+
+def rerank(query: str, candidates: list[str]) -> list[tuple[str, float]]:
+    if not candidates:
+        return []
+    pairs = [(query, candidate) for candidate in candidates]
+    scores = _load_cross_encoder().predict(pairs)
+    return sorted(zip(candidates, (float(score) for score in scores)), key=lambda item: item[1], reverse=True)
 
 
 def cosine(left: list[float], right: list[float]) -> float:

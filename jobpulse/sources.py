@@ -1,10 +1,13 @@
 import asyncio
 import hashlib
-import random
 import re
-from typing import Callable, Iterable
+from urllib.parse import urlparse
 
 import httpx
+
+
+HTTP_TIMEOUT = httpx.Timeout(connect=5.0, read=10.0, write=5.0, pool=5.0)
+RETRY_BACKOFF_SECONDS = (0.5, 1.0)
 
 
 def job_id(source_id: str, external_id: str) -> str:
@@ -17,8 +20,15 @@ def extract_greenhouse_token(url: str) -> str:
 
 
 class SourceAdapter:
-    def __init__(self, timeout: float = 20.0):
-        self.timeout = timeout
+    def __init__(self, per_host_limit: int = 3):
+        self.per_host_limit = per_host_limit
+        self._host_semaphores: dict[str, asyncio.Semaphore] = {}
+
+    def _host_semaphore(self, url: str) -> asyncio.Semaphore:
+        hostname = urlparse(url).hostname or url
+        if hostname not in self._host_semaphores:
+            self._host_semaphores[hostname] = asyncio.Semaphore(self.per_host_limit)
+        return self._host_semaphores[hostname]
 
     async def fetch(self, source: dict) -> list[dict]:
         source_type = source["source_type"]
@@ -33,26 +43,29 @@ class SourceAdapter:
         return await self._generic(source)
 
     async def _request(self, client: httpx.AsyncClient, method: str, url: str, **kwargs):
-        for attempt, delay in enumerate((1, 2, 4)):
+        host_semaphore = self._host_semaphore(url)
+        for attempt in range(len(RETRY_BACKOFF_SECONDS) + 1):
             try:
-                response = await client.request(method, url, timeout=self.timeout, **kwargs)
+                async with host_semaphore:
+                    response = await client.request(method, url, **kwargs)
                 if response.status_code in {429, 500, 502, 503, 504}:
-                    if attempt == 2:
+                    if attempt == len(RETRY_BACKOFF_SECONDS):
                         raise httpx.HTTPStatusError("rate limit or upstream failure", request=response.request, response=response)
-                    await asyncio.sleep(delay)
+                    await asyncio.sleep(RETRY_BACKOFF_SECONDS[attempt])
                     continue
                 response.raise_for_status()
                 return response
             except httpx.TimeoutException:
-                if attempt == 2:
+                if attempt == len(RETRY_BACKOFF_SECONDS):
                     raise
-                await asyncio.sleep(delay)
+                await asyncio.sleep(RETRY_BACKOFF_SECONDS[attempt])
         raise RuntimeError("request failed")
 
     async def _greenhouse(self, source: dict) -> list[dict]:
         token = extract_greenhouse_token(source["board_url"]) or source.get("metadata", {}).get("token")
         url = f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs"
-        async with httpx.AsyncClient() as client:
+        baseline = not source.get("baseline_completed", False)
+        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
             response = await self._request(client, "GET", url)
             payload = response.json()
         return [
@@ -62,7 +75,7 @@ class SourceAdapter:
                 "company": source["company_name"],
                 "location_raw": (job.get("location") or {}).get("name", ""),
                 "apply_url": job.get("absolute_url", ""),
-                "description_text": job.get("content") or "",
+                "description_text": "" if baseline else job.get("content") or "",
                 "source_id": source["id"],
             }
             for job in payload.get("jobs", [])
@@ -71,7 +84,7 @@ class SourceAdapter:
     async def _lever(self, source: dict) -> list[dict]:
         site = re.sub(r".*/", "", source["board_url"].rstrip("/"))
         url = f"https://api.lever.co/v0/postings/{site}"
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
             payload = (await self._request(client, "GET", url)).json()
         return [
             {
@@ -89,7 +102,7 @@ class SourceAdapter:
     async def _ashby(self, source: dict) -> list[dict]:
         token = re.sub(r".*/", "", source["board_url"].rstrip("/"))
         url = f"https://api.ashbyhq.com/posting-api/job-board/{token}"
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
             payload = (await self._request(client, "GET", url)).json()
         jobs = payload.get("jobs", payload if isinstance(payload, list) else [])
         return [
@@ -112,7 +125,7 @@ class SourceAdapter:
         if not tenant or not board:
             return []
         url = f"https://{tenant}.wd3.myworkdayjobs.com/wday/cxs/{tenant}/{board}/jobs"
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
             response = await self._request(client, "POST", url, json={"appliedFacets": {}, "limit": 20, "offset": 0})
             payload = response.json()
         return [
@@ -129,7 +142,7 @@ class SourceAdapter:
         ]
 
     async def _generic(self, source: dict) -> list[dict]:
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
             response = await self._request(client, "GET", source["board_url"])
             payload = response.json()
         jobs = payload if isinstance(payload, list) else payload.get("jobs", [])

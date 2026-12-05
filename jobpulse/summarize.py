@@ -28,7 +28,13 @@ def summarize_job(db: Database, job: dict, settings: Optional[Settings] = None) 
 
     summary, requirements, generated_by = regex_summary(job.get("description_text", ""), job.get("title", ""))
     db.execute(
-        "INSERT OR REPLACE INTO summaries(job_id,two_sentence_summary,key_requirements,generated_by,created_at) VALUES(?,?,?,?,?)",
+        """INSERT INTO summaries(job_id,two_sentence_summary,key_requirements,generated_by,created_at)
+        VALUES(?,?,?,?,?)
+        ON CONFLICT(job_id) DO UPDATE SET
+        two_sentence_summary=excluded.two_sentence_summary,
+        key_requirements=excluded.key_requirements,
+        generated_by=excluded.generated_by,
+        created_at=excluded.created_at""",
         (job["id"], summary, __import__("json").dumps(requirements), generated_by, utcnow()),
     )
     return {"job_id": job["id"], "two_sentence_summary": summary, "key_requirements": requirements, "generated_by": generated_by}

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import uuid
 from datetime import datetime, timezone
@@ -8,7 +9,6 @@ from .config import Settings
 from .db import Database, utcnow
 from .filters import deduplicate_exact, fuzzy_deduplicate, gatekeeper, normalize_location
 from .notify import send_discord, send_email
-from .scoring import rank_candidates
 from .sources import SourceAdapter, job_id
 from .summarize import summarize_job
 
@@ -35,90 +35,136 @@ class Pipeline:
             stats.update(self.db.prune())
         else:
             sources = self.db.fetchall("SELECT * FROM sources")
-            for source_row in sources:
-                stats["sources_attempted"] += 1
+            if not sources:
+                print("No sources configured.", flush=True)
+            stats["sources_attempted"] = len(sources)
+            source_items = []
+            for source_index, source_row in enumerate(sources, start=1):
                 source = dict(source_row)
                 source["metadata"] = json.loads(source.get("metadata", "{}") or "{}")
+                company = source.get("company_name") or source.get("board_url") or source["id"]
+                print(f"[{source_index}/{len(sources)}] Polling {company}...", flush=True)
+                source_items.append((source_index, source, company))
+
+            poll_semaphore = asyncio.Semaphore(15)
+            completed = 0
+
+            async def poll_source(source: dict, company: str):
+                nonlocal completed
                 try:
-                    jobs = await self.adapter.fetch(source)
+                    async with poll_semaphore:
+                        jobs = await self.adapter.fetch(source)
                 except Exception as exc:
+                    completed += 1
+                    print(f"[{completed}/{len(sources)}] {company}: failed ({exc})", flush=True)
+                    return exc
+                completed += 1
+                print(f"[{completed}/{len(sources)}] {company}: {len(jobs)} jobs", flush=True)
+                return jobs
+
+            poll_results = await asyncio.gather(
+                *(poll_source(source, company) for _, source, company in source_items),
+                return_exceptions=True,
+            )
+
+            for (source_index, source, company), poll_result in zip(source_items, poll_results):
+                if isinstance(poll_result, Exception):
                     self.db.execute(
                         "UPDATE sources SET consecutive_fetch_failures=consecutive_fetch_failures+1 WHERE id=?",
                         (source["id"],),
                     )
                     continue
+                if isinstance(poll_result, BaseException):
+                    raise poll_result
 
+                jobs = poll_result
                 rolling = source.get("rolling_job_count", 0) or 0
                 if rolling > 0 and len(jobs) < 0.3 * rolling:
+                    print(
+                        f"[{source_index}/{len(sources)}] Ignoring truncated response from {company}.",
+                        flush=True,
+                    )
                     continue
 
                 stats["sources_successful"] += 1
                 stats["jobs_discovered"] += len(jobs)
+                baseline = not source.get("baseline_completed", False)
                 fetched_ids: set[str] = set()
+                baseline_rows = []
+                source_rows = []
                 for raw_job in jobs:
+                    location_raw = raw_job.get("location_raw") or ""
+                    if baseline:
+                        locations, _, _ = normalize_location(location_raw)
+                        now = utcnow()
+                        baseline_rows.append(
+                            (
+                                job_id(source["id"], raw_job["external_id"]),
+                                source["id"],
+                                raw_job["external_id"],
+                                raw_job["title"],
+                                raw_job["title"].lower(),
+                                raw_job["company"],
+                                location_raw,
+                                json.dumps(locations),
+                                int("remote" in location_raw.lower()),
+                                raw_job.get("apply_url", ""),
+                                "OPEN",
+                                0,
+                                1,
+                                now,
+                                now,
+                            )
+                        )
+                        continue
+
                     fetched_ids.add(raw_job["external_id"])
-                    text = f"{raw_job.get('title','')} {raw_job.get('description_text','')}"
-                    locations, location_unspecified, batch_unspecified = normalize_location(raw_job.get("location_raw", ""))
-                    record = {
-                        "id": job_id(source["id"], raw_job["external_id"]),
-                        "source_id": source["id"],
-                        "external_id": raw_job["external_id"],
-                        "title": raw_job["title"],
-                        "normalized_title": raw_job["title"].lower(),
-                        "company": raw_job["company"],
-                        "location_raw": raw_job.get("location_raw", ""),
-                        "normalized_locations": locations,
-                        "is_remote": "remote" in raw_job.get("location_raw", "").lower(),
-                        "apply_url": raw_job.get("apply_url", ""),
-                        "description_text": raw_job.get("description_text", ""),
-                        "min_experience_years": extract_min_experience(text),
-                        "target_batches": extract_batch_years(text),
-                        "detected_track": detect_track(text),
-                        "detected_level": detect_level(text),
-                        "stipend_ctc_info": extract_stipend_ctc(text),
-                        "status": "OPEN",
-                        "consecutive_misses": 0,
-                        "is_baseline": 0 if source.get("baseline_completed") else 1,
-                    }
-                    if location_unspecified:
-                        record["location_warning"] = "location_unspecified=true"
-                    if batch_unspecified:
-                        record["batch_warning"] = "batch_unspecified=true"
-                    existing = self.db.fetchone("SELECT * FROM jobs WHERE id=?", (record["id"],))
-                    if existing:
-                        self.db.execute(
-                            "UPDATE jobs SET status='OPEN', consecutive_misses=0, last_seen_at=?, title=?, description_text=?, apply_url=? WHERE id=?",
-                            (utcnow(), record["title"], record["description_text"], record["apply_url"], record["id"]),
+                    description = raw_job.get("description_text", "")
+                    text = f"{raw_job.get('title','')} {description}"
+                    locations, _, _ = normalize_location(location_raw)
+                    fetched_at = utcnow()
+                    source_rows.append(
+                        (
+                            job_id(source["id"], raw_job["external_id"]),
+                            source["id"],
+                            raw_job["external_id"],
+                            raw_job["title"],
+                            raw_job["title"].lower(),
+                            raw_job["company"],
+                            location_raw,
+                            json.dumps(locations),
+                            int("remote" in location_raw.lower()),
+                            raw_job.get("apply_url", ""),
+                            description,
+                            extract_min_experience(text),
+                            json.dumps(extract_batch_years(text)),
+                            detect_track(text),
+                            detect_level(text),
+                            extract_stipend_ctc(text),
+                            "OPEN",
+                            0,
+                            0,
+                            fetched_at,
+                            fetched_at,
                         )
-                    else:
-                        self.db.execute(
-                            """INSERT INTO jobs(id,source_id,external_id,title,normalized_title,company,location_raw,normalized_locations,is_remote,apply_url,description_text,min_experience_years,target_batches,detected_track,detected_level,stipend_ctc_info,status,consecutive_misses,is_baseline,first_seen_at,last_seen_at)
-                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                            (record["id"], record["source_id"], record["external_id"], record["title"], record["normalized_title"], record["company"], record["location_raw"], json.dumps(locations), int(record["is_remote"]), record["apply_url"], record["description_text"], record["min_experience_years"], json.dumps(record["target_batches"]), record["detected_track"], record["detected_level"], record["stipend_ctc_info"], "OPEN", 0, record["is_baseline"], utcnow(), utcnow()),
-                        )
+                    )
 
-                self.db.execute(
-                    "UPDATE sources SET baseline_completed=1, rolling_job_count=?, consecutive_fetch_failures=0, last_successful_fetch=? WHERE id=?",
-                    (len(jobs), utcnow(), source["id"]),
-                )
+                if baseline:
+                    self.db.save_baseline_jobs(source["id"], baseline_rows, utcnow())
+                    print(
+                        f"[{source_index}/{len(sources)}] Baseline saved for {company} ({len(jobs)} jobs).",
+                        flush=True,
+                    )
+                    continue
 
-                for existing_row in self.db.fetchall("SELECT * FROM jobs WHERE source_id=? AND status='OPEN'", (source["id"],)):
-                    if existing_row["external_id"] not in fetched_ids:
-                        misses = (existing_row["consecutive_misses"] or 0) + 1
-                        if misses >= 3:
-                            self.db.execute(
-                                "UPDATE jobs SET status='CLOSED', consecutive_misses=?, closed_at=? WHERE id=?",
-                                (misses, utcnow(), existing_row["id"]),
-                            )
-                        else:
-                            self.db.execute(
-                                "UPDATE jobs SET consecutive_misses=? WHERE id=?",
-                                (misses, existing_row["id"]),
-                            )
+                self.db.save_source_jobs(source["id"], source_rows, fetched_ids, utcnow())
 
-            candidates = deduplicate_exact(self.db.fetchall("SELECT * FROM jobs WHERE status='OPEN'"))
+            candidates = deduplicate_exact(
+                self.db.fetchall("SELECT * FROM jobs WHERE status='OPEN' AND is_baseline=0")
+            )
             candidates = fuzzy_deduplicate(candidates)
             users = self.db.fetchall("SELECT * FROM users")
+
             for user_row in users:
                 user = dict(user_row)
                 for key in ("track_preferences", "level_preferences", "target_locations", "excluded_keywords", "custom_career_urls"):
@@ -134,11 +180,16 @@ class Pipeline:
                     )
                     if allowed:
                         passed.append(job)
-                ranked = rank_candidates(passed, user)
+                if passed:
+                    from .scoring import rank_candidates
+
+                    ranked = rank_candidates(passed, user)
+                else:
+                    ranked = []
                 for job in ranked:
-                    summary = summarize_job(self.db, job, self.settings)
                     if job["is_baseline"]:
                         continue
+                    summary = summarize_job(self.db, job, self.settings)
                     sent = False
                     if user.get("discord_notifications_enabled") and user.get("discord_webhook_url"):
                         sent = await send_discord(user["discord_webhook_url"], job, summary)
