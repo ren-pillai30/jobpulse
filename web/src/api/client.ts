@@ -10,8 +10,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers,
   });
   if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: string } | null;
-    throw new Error(body?.error || `API request failed with status ${response.status}`);
+    const body = await response.json().catch(() => null) as { error?: unknown } | null;
+    const message = typeof body?.error === "string" && body.error.trim()
+      ? body.error
+      : `API request failed with status ${response.status}`;
+    throw new Error(message);
   }
   return response.json();
 }
@@ -33,7 +36,11 @@ export async function fetchJobs(filters: JobFilters = {}): Promise<Role[]> {
   if (filters.search) query.set("search", filters.search);
   const serializedQuery = query.toString();
   const suffix = serializedQuery ? `?${serializedQuery}` : "";
-  return request<Role[]>(`/api/roles${suffix}`);
+  const response = await request<{ roles: Role[] }>(`/api/roles${suffix}`);
+  if (!Array.isArray(response.roles)) {
+    throw new Error("Roles API response did not include a roles list");
+  }
+  return response.roles;
 }
 
 export function fetchProfile(userId: string): Promise<UserProfile> {
