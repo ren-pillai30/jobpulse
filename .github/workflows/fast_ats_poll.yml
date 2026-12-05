@@ -1,0 +1,23 @@
+name: Fast ATS Poll
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 2-16 * * *"
+    - cron: "*/30 0-1,17-23 * * *"
+
+concurrency:
+  group: jobpulse-fast-poll
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m jobpulse init-db
+      - run: python -m jobpulse run --mode fast
