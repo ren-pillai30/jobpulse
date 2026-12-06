@@ -275,7 +275,8 @@ class Database:
             legacy_sources = self._execute(
                 conn,
                 """SELECT id, board_url FROM sources
-                WHERE board_url LIKE '%://jobs.smartrecruiters.com/%'""",
+                WHERE board_url LIKE ?""",
+                ("%://jobs.smartrecruiters.com/%",),
             ).fetchall()
             for source in legacy_sources:
                 normalized_url = source["board_url"].replace(
