@@ -124,9 +124,7 @@ export function RoleCard({
     ? levelNames[role.detected_level] || role.detected_level
     : null;
   const displayTimestamp = role.display_timestamp || role.first_seen_at;
-  const timestampLabel = role.is_baseline
-    ? "Baselined"
-    : relativeTime(displayTimestamp);
+  const timestampLabel = role.is_baseline ? null : relativeTime(displayTimestamp);
 
   return (
     <article className="group flex min-h-[350px] w-full min-w-0 flex-col rounded-2xl border border-zinc-800 bg-[#111114] p-4 transition duration-200 hover:-translate-y-0.5 hover:border-zinc-700 hover:shadow-[0_12px_42px_rgba(0,0,0,0.28)] sm:p-6">
@@ -158,10 +156,12 @@ export function RoleCard({
         {role.is_baseline && (
           <span className="meta-chip border-amber-500/20 text-amber-300">Baselined</span>
         )}
-        <span className="meta-chip font-mono text-[10px]">
-          <Clock3 size={12} />
-          {timestampLabel}
-        </span>
+        {timestampLabel && (
+          <span className="meta-chip font-mono text-[10px]">
+            <Clock3 size={12} />
+            {timestampLabel}
+          </span>
+        )}
       </div>
 
       <div className="mt-5 flex-1">

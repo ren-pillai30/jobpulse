@@ -79,8 +79,18 @@ class DiscoveryCompanyTests(unittest.TestCase):
                 source["board_url"],
                 "https://careers.smartrecruiters.com/ExampleCo",
             )
+            nvidia = db.fetchone(
+                "SELECT source_type, board_url FROM sources WHERE company_name=?",
+                ("NVIDIA",),
+            )
+            self.assertEqual(nvidia["source_type"], "workday")
+            self.assertEqual(
+                nvidia["board_url"],
+                "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs",
+            )
+            source_placeholders = ", ".join("?" for _ in SEEDED_SOURCES)
             seeded_count = db.fetchone(
-                "SELECT COUNT(*) AS count FROM sources WHERE company_name IN (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                f"SELECT COUNT(*) AS count FROM sources WHERE company_name IN ({source_placeholders})",
                 tuple(company for company, _, _ in SEEDED_SOURCES),
             )
             self.assertEqual(seeded_count["count"], len(SEEDED_SOURCES))

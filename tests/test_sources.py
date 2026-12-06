@@ -114,6 +114,44 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(jobs[0]["apply_url"], "https://jobs.smartrecruiters.com/ExampleCo/job-1")
         self.assertEqual(jobs[1]["apply_url"], "https://example.test/apply/job-2")
 
+    def test_workday_fetch_uses_seeded_endpoint_and_shard(self):
+        class FakeResponse:
+            def json(self):
+                return {
+                    "jobPostings": [{
+                        "externalPath": "/job/123",
+                        "title": "Software Engineer",
+                        "locationsText": "Santa Clara, CA",
+                    }]
+                }
+
+        class FakeClient:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_args):
+                pass
+
+        endpoint = "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs"
+        adapter = SourceAdapter()
+        source = {
+            "id": "nvidia",
+            "company_name": "NVIDIA",
+            "source_type": "workday",
+            "board_url": endpoint,
+            "metadata": {},
+        }
+
+        async def run():
+            with patch("jobpulse.sources.httpx.AsyncClient", return_value=FakeClient()), \
+                 patch.object(adapter, "_request", new=AsyncMock(return_value=FakeResponse())) as request:
+                jobs = await adapter.fetch(source)
+                self.assertEqual(request.await_args.args[2], endpoint)
+            return jobs
+
+        jobs = asyncio.run(run())
+        self.assertEqual(jobs[0]["apply_url"], "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/123")
+
 
 if __name__ == "__main__":
     unittest.main()

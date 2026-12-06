@@ -183,11 +183,32 @@ class SourceAdapter:
 
     async def _workday(self, source: dict) -> list[dict]:
         metadata = source.get("metadata", {})
-        tenant = metadata.get("tenant", "")
-        board = metadata.get("board", "")
+        parsed_url = urlparse(source["board_url"])
+        segments = [segment for segment in parsed_url.path.strip("/").split("/") if segment]
+        cxs_index = segments.index("cxs") if "cxs" in segments else -1
+        path_tenant = segments[cxs_index + 1] if cxs_index >= 0 and cxs_index + 1 < len(segments) else ""
+        path_board = segments[cxs_index + 2] if cxs_index >= 0 and cxs_index + 2 < len(segments) else ""
+        hostname_parts = (parsed_url.hostname or "").split(".")
+        host_tenant = ""
+        if "myworkdayjobs" in hostname_parts:
+            tenant_index = hostname_parts.index("myworkdayjobs") - 1
+            if tenant_index >= 0 and re.fullmatch(r"wd\d+", hostname_parts[tenant_index]) and tenant_index > 0:
+                tenant_index -= 1
+            if tenant_index >= 0 and not re.fullmatch(r"wd\d+", hostname_parts[tenant_index]):
+                host_tenant = hostname_parts[tenant_index]
+        tenant = metadata.get("tenant") or path_tenant or host_tenant
+        board = metadata.get("board") or path_board or next(
+            (segment for segment in segments if not re.fullmatch(r"en-[A-Za-z]+", segment)),
+            "",
+        )
         if not tenant or not board:
             return []
-        url = f"https://{tenant}.wd3.myworkdayjobs.com/wday/cxs/{tenant}/{board}/jobs"
+        host = parsed_url.netloc or f"{tenant}.wd3.myworkdayjobs.com"
+        host_url = f"{parsed_url.scheme or 'https'}://{host}"
+        if cxs_index >= 0:
+            url = source["board_url"]
+        else:
+            url = f"{host_url}/wday/cxs/{tenant}/{board}/jobs"
         async with httpx.AsyncClient(
             timeout=HTTP_TIMEOUT, follow_redirects=True, max_redirects=5
         ) as client:
@@ -199,7 +220,7 @@ class SourceAdapter:
                 "title": job.get("title", ""),
                 "company": source["company_name"],
                 "location_raw": job.get("locationsText", ""),
-                "apply_url": f"https://{tenant}.wd3.myworkdayjobs.com/{board}{job.get('externalPath','')}",
+                "apply_url": f"{host_url}/{board}{job.get('externalPath', '')}",
                 "description_text": job.get("description", "") or "",
                 "source_id": source["id"],
             }

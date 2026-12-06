@@ -4,3 +4,5 @@ __pycache__/
 jobpulse.db
 web/node_modules/
 web/dist/
+.vercel
+.env*

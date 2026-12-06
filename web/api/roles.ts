@@ -161,6 +161,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const level = queryString(req.query.level)?.trim();
     const location = queryString(req.query.location)?.trim();
     const search = queryString(req.query.search)?.trim().slice(0, 150);
+    let searchPrefixParameter: string | null = null;
 
     if (track) {
       const key = normalizedTrack(track);
@@ -224,6 +225,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     if (search) {
       const searchParam = addParameter(`%${search}%`);
+      searchPrefixParameter = addParameter(`${search}%`);
       addCondition(`(j.title ILIKE ${searchParam} OR COALESCE(NULLIF(j.company, ''), src.company_name, '') ILIKE ${searchParam} OR COALESCE(j.description_text, '') ILIKE ${searchParam})`);
     }
 
@@ -253,10 +255,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
          ORDER BY created_at DESC LIMIT 1
        ) f ON TRUE`;
     const filterSql = conditions.join(" AND ");
+    const searchOrderBy = searchPrefixParameter
+      ? `(COALESCE(NULLIF(j.company, ''), src.company_name, '') ILIKE ${searchPrefixParameter} OR COALESCE(j.title, '') ILIKE ${searchPrefixParameter}) DESC, `
+      : "";
     const fetchByBaseline = (isBaseline: boolean) => query(
       `${selectRoles}
        WHERE ${filterSql} AND COALESCE(j.is_baseline, 0) = ${isBaseline ? 1 : 0}
-       ORDER BY ${isBaseline
+       ORDER BY ${searchOrderBy}${isBaseline
          ? "is_india DESC, j.first_seen_at DESC"
          : `${!location || location.toLowerCase() === "all" ? "is_india DESC, " : ""}a.match_score DESC NULLS LAST, COALESCE(j.first_seen_at, j.last_seen_at) DESC`}
        LIMIT ${isBaseline ? 60 : 200}`,

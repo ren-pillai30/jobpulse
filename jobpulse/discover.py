@@ -19,6 +19,7 @@ SEEDED_SOURCES: tuple[tuple[str, str, str], ...] = (
     ("CRED", "lever", "https://jobs.lever.co/cred"),
     ("Meesho", "lever", "https://jobs.lever.co/meesho"),
     ("Composio", "ashby", "https://jobs.ashbyhq.com/composio"),
+    ("NVIDIA", "workday", "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs"),
     ("Freshworks", "smartrecruiters", "https://careers.smartrecruiters.com/Freshworks"),
     ("Swiggy", "smartrecruiters", "https://careers.smartrecruiters.com/Swiggy"),
     ("NielsenIQ", "smartrecruiters", "https://careers.smartrecruiters.com/NielsenIQ"),
