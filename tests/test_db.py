@@ -52,6 +52,36 @@ class DatabaseTests(unittest.TestCase):
             ],
         )
 
+    def test_smartrecruiters_like_pattern_is_parameterized_for_postgres(self):
+        db = Database("postgresql://example")
+        connection = FakeConnection()
+        class EmptyResult:
+            def fetchall(self):
+                return []
+
+        @contextmanager
+        def fake_connect():
+            yield connection
+
+        def execute(sql, params):
+            connection.statements.append((sql, params))
+            return EmptyResult()
+
+        connection.execute = execute
+        with patch.object(db, "connect", fake_connect):
+            db.normalize_smartrecruiters_sources()
+
+        self.assertEqual(
+            connection.statements,
+            [
+                (
+                    """SELECT id, board_url FROM sources
+                WHERE board_url LIKE %s""",
+                    ("%://jobs.smartrecruiters.com/%",),
+                )
+            ],
+        )
+
     def test_sqlite_upsert_syntax(self):
         with TemporaryDirectory() as directory:
             db = Database(f"sqlite:///{Path(directory) / 'test.db'}")

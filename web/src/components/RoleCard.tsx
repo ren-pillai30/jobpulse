@@ -15,7 +15,10 @@ const trackNames: Record<string, string> = {
   frontend: "Frontend",
   fullstack: "Fullstack",
   ml: "AI / ML",
+  "ai-ml": "AI / ML",
   data: "Data",
+  devops: "DevOps",
+  "devops-sre": "DevOps",
   devops_sre: "DevOps",
   security: "Security",
   mobile: "Mobile",
@@ -72,6 +75,21 @@ function relativeTime(timestamp?: string | null): string {
   return `${days}d ago`;
 }
 
+function inferTrackFromTitle(title: string): string | null {
+  const normalized = title.toLowerCase();
+  const inferenceOrder: [string, string[]][] = [
+    ["ml", ["ai", "ml", "machine learning", "deep learning", "llm", "nlp", "computer vision", "research engineer", "applied scientist"]],
+    ["data", ["data engineer", "data scientist", "data analyst", "analytics"]],
+    ["fullstack", ["full stack", "fullstack", "full-stack"]],
+    ["backend", ["backend", "back-end", "back end", "distributed systems", "systems engineer", "platform engineer", "api"]],
+    ["frontend", ["frontend", "front-end", "front end", "ui engineer", "react", "web developer"]],
+    ["devops_sre", ["devops", "sre", "site reliability", "cloud", "infrastructure", "kubernetes"]],
+    ["swe", ["software engineer", "swe", "sde", "developer", "forward deployed", "member of technical staff", "mts", "intern"]],
+  ];
+  const match = inferenceOrder.find(([, keywords]) => keywords.some((keyword) => normalized.includes(keyword)));
+  return match?.[0] ?? null;
+}
+
 function matchBadge(score?: number | null) {
   if (score === null || score === undefined) {
     return <span className="match-pill border-zinc-700 bg-zinc-900 text-zinc-400">Unscored</span>;
@@ -94,7 +112,10 @@ export function RoleCard({
 }: RoleCardProps) {
   const roleRequirements = requirements(role.key_requirements).slice(0, 5);
   const locations = locationNames(role);
-  const track = role.detected_track ? trackNames[role.detected_track] || role.detected_track : null;
+  const detectedTrack = role.detected_track?.toLowerCase();
+  const track = detectedTrack
+    ? trackNames[detectedTrack] || role.detected_track
+    : inferTrackFromTitle(role.title);
   const level = role.detected_level ? levelNames[role.detected_level] || role.detected_level : null;
 
   return (

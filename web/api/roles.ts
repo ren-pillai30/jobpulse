@@ -1,6 +1,55 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { parseJsonValue, query, queryString, type SqlParameter } from "./_lib/db.js";
 
+const trackDefinitions = {
+  swe: {
+    stored: ["swe"],
+    keywords: ["software engineer", "swe", "sde", "developer", "forward deployed", "member of technical staff", "mts", "intern"],
+  },
+  backend: {
+    stored: ["backend"],
+    keywords: ["backend", "back-end", "back end", "distributed systems", "systems engineer", "platform engineer", "api"],
+  },
+  frontend: {
+    stored: ["frontend"],
+    keywords: ["frontend", "front-end", "front end", "ui engineer", "react", "web developer"],
+  },
+  fullstack: {
+    stored: ["fullstack"],
+    keywords: ["full stack", "fullstack", "full-stack"],
+  },
+  "ai-ml": {
+    stored: ["ml", "ai-ml"],
+    keywords: ["ai", "ml", "machine learning", "deep learning", "llm", "nlp", "computer vision", "research engineer", "applied scientist"],
+  },
+  data: {
+    stored: ["data"],
+    keywords: ["data engineer", "data scientist", "data analyst", "analytics"],
+  },
+  devops: {
+    stored: ["devops", "devops_sre"],
+    keywords: ["devops", "sre", "site reliability", "cloud", "infrastructure", "kubernetes"],
+  },
+} as const;
+
+function normalizedTrack(value: string): string {
+  const normalized = value.trim().toLowerCase().replace(/[\/\s_]+/g, "-").replace(/-+/g, "-");
+  if (normalized === "ml") return "ai-ml";
+  if (normalized === "devops-sre") return "devops";
+  return normalized;
+}
+
+function inferTrackFromTitle(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const title = value.toLowerCase();
+  const inferenceOrder = ["ai-ml", "data", "fullstack", "backend", "frontend", "devops", "swe"] as const;
+  for (const track of inferenceOrder) {
+    const definition = trackDefinitions[track];
+    if (definition.keywords.some((keyword) => title.includes(keyword))) return track === "ai-ml" ? "ml" : track === "devops" ? "devops_sre" : track;
+  }
+  return null;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
@@ -22,7 +71,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const location = queryString(req.query.location)?.trim();
     const search = queryString(req.query.search)?.trim().slice(0, 150);
 
-    if (track) conditions.push(`j.detected_track = ${addParameter(track)}`);
+    if (track) {
+      const key = normalizedTrack(track);
+      if (Object.prototype.hasOwnProperty.call(trackDefinitions, key)) {
+        const definition = trackDefinitions[key as keyof typeof trackDefinitions];
+        const storedValues = definition.stored.map((value) => addParameter(value)).join(", ");
+        const titleMatches = definition.keywords
+          .map((keyword) => `j.title ILIKE ${addParameter(`%${keyword}%`)}`)
+          .join(" OR ");
+        conditions.push(
+          `(LOWER(TRIM(COALESCE(j.detected_track, ''))) IN (${storedValues}) OR
+            ((j.detected_track IS NULL OR j.detected_track = '') AND (${titleMatches})))`,
+        );
+      } else {
+        conditions.push(`LOWER(TRIM(COALESCE(j.detected_track, ''))) = ${addParameter(key)}`);
+      }
+    }
     if (level) conditions.push(`j.detected_level = ${addParameter(level)}`);
     if (location) {
       const locationParam = addParameter(`%${location}%`);
@@ -78,6 +142,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({
       roles: [...roles, ...baselineRoles].map((role) => ({
         ...role,
+        detected_track: role.detected_track || inferTrackFromTitle(role.title),
         is_baseline: Boolean(role.is_baseline),
         normalized_locations: parseJsonValue(role.normalized_locations),
         key_requirements: parseJsonValue(role.key_requirements),
