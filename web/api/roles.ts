@@ -9,14 +9,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const userId = queryString(req.query.user_id)?.trim() || null;
+    const includeBaseline = queryString(req.query.include_baseline) === "true";
     const parameters: SqlParameter[] = [userId];
-    const conditions = [
-      "j.status = 'OPEN'",
-      `(COALESCE(j.is_baseline, 0) = 0 OR NOT EXISTS (
-         SELECT 1 FROM jobs live
-         WHERE live.status = 'OPEN' AND COALESCE(live.is_baseline, 0) = 0
-       ))`,
-    ];
+    const conditions = ["j.status = 'OPEN'"];
     const addParameter = (value: string) => {
       parameters.push(value);
       return `$${parameters.length}`;
@@ -38,12 +33,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       conditions.push(`(j.title ILIKE ${searchParam} OR COALESCE(NULLIF(j.company, ''), src.company_name, '') ILIKE ${searchParam} OR COALESCE(j.description_text, '') ILIKE ${searchParam})`);
     }
 
-    const roles = await query(
-      `SELECT j.id, j.title,
+    const selectRoles = `SELECT j.id, j.title,
               COALESCE(NULLIF(j.company, ''), src.company_name, '') AS company,
               j.location_raw, j.normalized_locations,
               j.apply_url, j.description_text, j.detected_track, j.detected_level,
               j.min_experience_years, j.is_remote, j.last_seen_at, j.stipend_ctc_info,
+              j.is_baseline, j.first_seen_at,
               COALESCE(s.two_sentence_summary, '') AS two_sentence_summary,
               COALESCE(s.key_requirements, '[]') AS key_requirements,
               a.match_score, COALESCE(f.action, '') AS user_decision
@@ -60,16 +55,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
          SELECT action FROM feedback
          WHERE job_id = j.id AND user_id = u.id
          ORDER BY created_at DESC LIMIT 1
-       ) f ON TRUE
-       WHERE ${conditions.join(" AND ")}
-       ORDER BY a.match_score DESC NULLS LAST, j.last_seen_at DESC
-       LIMIT 200`,
+       ) f ON TRUE`;
+    const filterSql = conditions.join(" AND ");
+    const fetchByBaseline = (isBaseline: boolean) => query(
+      `${selectRoles}
+       WHERE ${filterSql} AND COALESCE(j.is_baseline, 0) = ${isBaseline ? 1 : 0}
+       ORDER BY ${isBaseline ? "j.first_seen_at DESC" : "a.match_score DESC NULLS LAST, j.last_seen_at DESC"}
+       LIMIT ${isBaseline ? 60 : 200}`,
       parameters,
     );
 
+    const roles = await fetchByBaseline(false);
+    let baselineRoles = includeBaseline ? await fetchByBaseline(true) : [];
+    if (!roles.length && !includeBaseline) {
+      const freshRoles = await query(
+        "SELECT 1 FROM jobs WHERE status='OPEN' AND COALESCE(is_baseline, 0)=0 LIMIT 1",
+        [],
+      );
+      if (!freshRoles.length) baselineRoles = await fetchByBaseline(true);
+    }
+
     return res.status(200).json({
-      roles: roles.map((role) => ({
+      roles: [...roles, ...baselineRoles].map((role) => ({
         ...role,
+        is_baseline: Boolean(role.is_baseline),
         normalized_locations: parseJsonValue(role.normalized_locations),
         key_requirements: parseJsonValue(role.key_requirements),
       })),

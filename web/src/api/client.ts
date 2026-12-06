@@ -25,6 +25,7 @@ export interface JobFilters {
   level?: string;
   location?: string;
   search?: string;
+  includeBaseline?: boolean;
 }
 
 export async function fetchJobs(filters: JobFilters = {}): Promise<Role[]> {
@@ -34,6 +35,7 @@ export async function fetchJobs(filters: JobFilters = {}): Promise<Role[]> {
   if (filters.level) query.set("level", filters.level);
   if (filters.location) query.set("location", filters.location);
   if (filters.search) query.set("search", filters.search);
+  if (filters.includeBaseline) query.set("include_baseline", "true");
   const serializedQuery = query.toString();
   const suffix = serializedQuery ? `?${serializedQuery}` : "";
   const response = await request<{ roles: Role[] }>(`/api/roles${suffix}`);

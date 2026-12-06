@@ -124,6 +124,9 @@ export function RoleCard({
         {role.stipend_ctc_info && (
           <span className="meta-chip border-emerald-500/20 text-emerald-300">{role.stipend_ctc_info}</span>
         )}
+        {role.is_baseline && (
+          <span className="meta-chip border-amber-500/20 text-amber-300">Baselined</span>
+        )}
         <span className="meta-chip font-mono text-[10px]">
           <Clock3 size={12} />
           {relativeTime(role.last_seen_at)}

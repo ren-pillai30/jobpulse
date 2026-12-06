@@ -30,7 +30,7 @@ const quickFilters: { id: QuickFilter; label: string }[] = [
 ];
 
 const trackFilters = [
-  ["all", "All"], ["swe", "SWE"], ["backend", "Backend"], ["frontend", "Frontend"],
+  ["All", "All"], ["swe", "SWE"], ["backend", "Backend"], ["frontend", "Frontend"],
   ["fullstack", "Fullstack"], ["ml", "AI / ML"], ["data", "Data"], ["devops_sre", "DevOps"],
 ];
 const locationFilters = ["All", "Bengaluru", "Chennai", "Hyderabad", "Pune", "Delhi NCR", "Remote India"];
@@ -104,9 +104,10 @@ export default function App() {
   const [userId] = useState(getUserId);
   const [roles, setRoles] = useState<Role[]>([]);
   const [search, setSearch] = useState("");
-  const [track, setTrack] = useState("all");
+  const [track, setTrack] = useState("All");
   const [location, setLocation] = useState("All");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
+  const [showBaselined, setShowBaselined] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -132,9 +133,10 @@ export default function App() {
       fetchJobs({
         userId,
         search: search.trim() || undefined,
-        track: track === "all" ? undefined : track,
+        track: track === "All" ? undefined : track,
         level: activeLevel,
         location: activeLocation,
+        includeBaseline: showBaselined,
       })
         .then((result) => {
           if (!active) return;
@@ -156,11 +158,14 @@ export default function App() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [activeLevel, activeLocation, quickFilter, refreshKey, search, track, userId]);
+  }, [activeLevel, activeLocation, quickFilter, refreshKey, search, showBaselined, track, userId]);
 
   const configuredFilters = useMemo(
-    () => Number(track !== "all") + Number(location !== "All") + Number(Boolean(search.trim())),
-    [location, search, track],
+    () => Number(track !== "All")
+      + Number(location !== "All")
+      + Number(Boolean(search.trim()))
+      + Number(quickFilter === "internships" || quickFilter === "new_grad"),
+    [location, quickFilter, search, track],
   );
 
   const handleFeedback = useCallback(async (role: Role, action: FeedbackAction) => {
@@ -179,9 +184,29 @@ export default function App() {
 
   const resetFilters = () => {
     setSearch("");
-    setTrack("all");
+    setTrack("All");
     setLocation("All");
     setQuickFilter("all");
+  };
+
+  const selectQuickFilter = (filter: QuickFilter) => {
+    if (filter === "all") {
+      resetFilters();
+      return;
+    }
+    if (filter === "remote") {
+      setLocation("Remote India");
+    } else if (quickFilter === "remote") {
+      setLocation("All");
+    }
+    setQuickFilter(filter);
+  };
+
+  const selectLocation = (value: string) => {
+    setLocation(value);
+    if (quickFilter === "remote" && value !== "Remote India") {
+      setQuickFilter("all");
+    }
   };
 
   const handleProfileSaved = (_profile: UserProfile) => {
@@ -207,7 +232,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setQuickFilter(item.id)}
+                onClick={() => selectQuickFilter(item.id)}
                 className={`rounded-lg px-3 py-2 text-[11px] font-semibold transition ${
                   quickFilter === item.id ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-200"
                 }`}
@@ -238,7 +263,7 @@ export default function App() {
         <div className="border-t border-zinc-800/50 px-4 py-2 xl:hidden">
           <nav aria-label="Quick role filters" className="mx-auto flex max-w-[1440px] gap-1 overflow-x-auto">
             {quickFilters.map((item) => (
-              <button key={item.id} type="button" onClick={() => setQuickFilter(item.id)} className={`shrink-0 rounded-lg px-3 py-1.5 text-[10px] font-semibold ${quickFilter === item.id ? "bg-zinc-800 text-white" : "text-zinc-500"}`}>
+              <button key={item.id} type="button" onClick={() => selectQuickFilter(item.id)} className={`shrink-0 rounded-lg px-3 py-1.5 text-[10px] font-semibold ${quickFilter === item.id ? "bg-zinc-800 text-white" : "text-zinc-500"}`}>
                 {item.label}
               </button>
             ))}
@@ -313,7 +338,7 @@ export default function App() {
                   {locationFilters.map((item) => {
                     const active = location === item;
                     return (
-                      <button key={item} type="button" onClick={() => setLocation(item)} aria-pressed={active} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[10px] font-semibold transition ${
+                      <button key={item} type="button" onClick={() => selectLocation(item)} aria-pressed={active} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[10px] font-semibold transition ${
                         active ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-200" : "border-transparent text-zinc-500 hover:border-zinc-800 hover:bg-zinc-900 hover:text-zinc-200"
                       }`}>
                         {item !== "All" && <MapPin size={11} />}
@@ -333,12 +358,26 @@ export default function App() {
               <h2 className="text-base font-bold tracking-tight text-zinc-100">Open opportunities</h2>
               <p className="mt-1 text-xs text-zinc-600">{quickFilters.find((item) => item.id === quickFilter)?.label} · refreshed from monitored sources</p>
             </div>
-            {configuredFilters > 0 && (
-              <button type="button" onClick={resetFilters} className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 transition hover:text-zinc-200">
-                <X size={13} />
-                Clear filters
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showBaselined}
+                onClick={() => setShowBaselined((current) => !current)}
+                className="inline-flex items-center gap-2 text-[11px] font-medium text-zinc-400 transition hover:text-zinc-200"
+              >
+                <span>Show baselined roles</span>
+                <span className={`relative h-5 w-9 rounded-full border transition ${showBaselined ? "border-amber-400/50 bg-amber-500/30" : "border-zinc-700 bg-zinc-800"}`}>
+                  <span className={`absolute top-0.5 h-3.5 w-3.5 rounded-full transition ${showBaselined ? "left-[18px] bg-amber-300" : "left-0.5 bg-zinc-400"}`} />
+                </span>
               </button>
-            )}
+              {configuredFilters > 0 && (
+                <button type="button" onClick={resetFilters} className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 transition hover:text-zinc-200">
+                  <X size={13} />
+                  Clear filters
+                </button>
+              )}
+            </div>
           </div>
 
           {apiError && (

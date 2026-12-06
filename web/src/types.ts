@@ -14,6 +14,7 @@ export interface Role {
   detected_level?: string | null;
   stipend_ctc_info?: string | null;
   last_seen_at?: string | null;
+  is_baseline?: boolean;
 }
 
 export type FeedbackAction = "relevant" | "not_relevant" | "applied";
