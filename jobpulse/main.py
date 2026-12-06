@@ -53,7 +53,7 @@ def cli():
             print(json.dumps(db.prune()))
         elif args.command == "report":
             db.init_db()
-            print(json.dumps(db.fetchall("SELECT mode, started_at, completed_at, jobs_discovered, alerts_dispatched FROM runs ORDER BY started_at DESC LIMIT 20")))
+            print(json.dumps(db.fetchall("SELECT mode, started_at, completed_at, jobs_discovered, alerts_dispatched FROM runs ORDER BY started_at DESC LIMIT 20"), default=str))
         elif args.command == "serve":
             import uvicorn
             from .api import app

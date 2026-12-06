@@ -83,7 +83,7 @@ def title_match(title: str, preferences: Iterable[str]) -> float:
 
 
 def heuristic_score(job: dict, user: dict) -> float:
-    resume_skills = extract_skills(json.dumps(user, ensure_ascii=False))
+    resume_skills = extract_skills(json.dumps(user, ensure_ascii=False, default=str))
     gap = skill_gap(job.get("description_text", "") or job.get("title", ""), resume_skills)
     overlap = gap["overlap"]
     match = title_match(job.get("title", ""), user.get("track_preferences", []))
@@ -96,6 +96,9 @@ def rank_candidates(jobs: list[dict], user: dict) -> list[dict]:
         score = heuristic_score(job, user)
         result = dict(job)
         result["match_score"] = score
-        result["skill_gap"] = skill_gap(job.get("description_text", "") or job.get("title", ""), extract_skills(json.dumps(user, ensure_ascii=False)))
+        result["skill_gap"] = skill_gap(
+            job.get("description_text", "") or job.get("title", ""),
+            extract_skills(json.dumps(user, ensure_ascii=False, default=str)),
+        )
         ranked.append(result)
     return sorted(ranked, key=lambda item: item["match_score"], reverse=True)[:20]

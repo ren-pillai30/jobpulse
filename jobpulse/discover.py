@@ -37,8 +37,18 @@ def extract_ats_links(markdown: str) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     for pattern, source_type in patterns:
         for match in re.finditer(pattern, markdown):
-            found.append((match.group(0).rstrip(".,;]"), source_type))
+            url = match.group(0).rstrip(".,;]")
+            if source_type == "smartrecruiters":
+                url = normalize_smartrecruiters_url(url)
+            found.append((url, source_type))
     return list(dict.fromkeys(found))
+
+
+def normalize_smartrecruiters_url(url: str) -> str:
+    parsed = urlparse(url)
+    if parsed.hostname and parsed.hostname.lower() == "jobs.smartrecruiters.com":
+        return parsed._replace(netloc="careers.smartrecruiters.com").geturl()
+    return url
 
 
 def company_name_from_url(url: str, source_type: str) -> str:
@@ -74,7 +84,10 @@ def company_name_from_url(url: str, source_type: str) -> str:
 
 async def discover_sources(db: Database) -> int:
     count = 0
-    async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+    db.normalize_smartrecruiters_sources()
+    async with httpx.AsyncClient(
+        timeout=HTTP_TIMEOUT, follow_redirects=True, max_redirects=5
+    ) as client:
         async def fetch_tracker(index: int, url: str):
             parsed_url = urlparse(url)
             source_name = parsed_url.path.strip("/").split("/")[0] or parsed_url.hostname or url

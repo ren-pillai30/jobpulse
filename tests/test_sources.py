@@ -2,7 +2,7 @@ import unittest
 import asyncio
 from unittest.mock import AsyncMock, patch
 
-from jobpulse.sources import SourceAdapter, extract_greenhouse_token
+from jobpulse.sources import HTTP_TIMEOUT, SourceAdapter, extract_greenhouse_token
 
 
 class SourceTests(unittest.TestCase):
@@ -42,10 +42,15 @@ class SourceTests(unittest.TestCase):
         }
 
         async def run():
-            with patch("jobpulse.sources.httpx.AsyncClient", return_value=FakeClient()), \
+            with patch("jobpulse.sources.httpx.AsyncClient", return_value=FakeClient()) as async_client, \
                  patch.object(adapter, "_request", new=AsyncMock(return_value=FakeResponse())) as request:
                 jobs = await adapter._greenhouse(source)
                 self.assertEqual(request.await_count, 1)
+                async_client.assert_called_once_with(
+                    timeout=HTTP_TIMEOUT,
+                    follow_redirects=True,
+                    max_redirects=5,
+                )
             return jobs
 
         jobs = asyncio.run(run())

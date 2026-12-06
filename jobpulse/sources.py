@@ -65,7 +65,9 @@ class SourceAdapter:
         token = extract_greenhouse_token(source["board_url"]) or source.get("metadata", {}).get("token")
         url = f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs"
         baseline = not source.get("baseline_completed", False)
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+        async with httpx.AsyncClient(
+            timeout=HTTP_TIMEOUT, follow_redirects=True, max_redirects=5
+        ) as client:
             response = await self._request(client, "GET", url)
             payload = response.json()
         return [
@@ -84,7 +86,9 @@ class SourceAdapter:
     async def _lever(self, source: dict) -> list[dict]:
         site = re.sub(r".*/", "", source["board_url"].rstrip("/"))
         url = f"https://api.lever.co/v0/postings/{site}"
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+        async with httpx.AsyncClient(
+            timeout=HTTP_TIMEOUT, follow_redirects=True, max_redirects=5
+        ) as client:
             payload = (await self._request(client, "GET", url)).json()
         return [
             {
@@ -102,7 +106,9 @@ class SourceAdapter:
     async def _ashby(self, source: dict) -> list[dict]:
         token = re.sub(r".*/", "", source["board_url"].rstrip("/"))
         url = f"https://api.ashbyhq.com/posting-api/job-board/{token}"
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+        async with httpx.AsyncClient(
+            timeout=HTTP_TIMEOUT, follow_redirects=True, max_redirects=5
+        ) as client:
             payload = (await self._request(client, "GET", url)).json()
         jobs = payload.get("jobs", payload if isinstance(payload, list) else [])
         return [
@@ -125,7 +131,9 @@ class SourceAdapter:
         if not tenant or not board:
             return []
         url = f"https://{tenant}.wd3.myworkdayjobs.com/wday/cxs/{tenant}/{board}/jobs"
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+        async with httpx.AsyncClient(
+            timeout=HTTP_TIMEOUT, follow_redirects=True, max_redirects=5
+        ) as client:
             response = await self._request(client, "POST", url, json={"appliedFacets": {}, "limit": 20, "offset": 0})
             payload = response.json()
         return [
@@ -142,7 +150,9 @@ class SourceAdapter:
         ]
 
     async def _generic(self, source: dict) -> list[dict]:
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+        async with httpx.AsyncClient(
+            timeout=HTTP_TIMEOUT, follow_redirects=True, max_redirects=5
+        ) as client:
             response = await self._request(client, "GET", source["board_url"])
             payload = response.json()
         jobs = payload if isinstance(payload, list) else payload.get("jobs", [])

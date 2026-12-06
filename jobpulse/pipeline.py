@@ -34,6 +34,12 @@ class Pipeline:
         elif mode in {"cleanup"}:
             stats.update(self.db.prune())
         else:
+            self.db.execute(
+                """UPDATE sources SET baseline_completed=0
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM jobs WHERE jobs.source_id=sources.id
+                )"""
+            )
             sources = self.db.fetchall("SELECT * FROM sources")
             if not sources:
                 print("No sources configured.", flush=True)

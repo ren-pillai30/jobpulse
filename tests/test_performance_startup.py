@@ -227,6 +227,9 @@ class PerformanceStartupTests(unittest.TestCase):
                 return Response()
 
         class FakeDatabase:
+            def normalize_smartrecruiters_sources(self):
+                pass
+
             def upsert_source(self, _source):
                 pass
 

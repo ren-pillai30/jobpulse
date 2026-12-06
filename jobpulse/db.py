@@ -270,6 +270,39 @@ class Database:
             (str(uuid.uuid4()), source["company_name"], source["source_type"], source["board_url"], json.dumps(source.get("metadata", {})), utcnow()),
         )
 
+    def normalize_smartrecruiters_sources(self) -> None:
+        with self.connect() as conn:
+            legacy_sources = self._execute(
+                conn,
+                """SELECT id, board_url FROM sources
+                WHERE board_url LIKE '%://jobs.smartrecruiters.com/%'""",
+            ).fetchall()
+            for source in legacy_sources:
+                normalized_url = source["board_url"].replace(
+                    "://jobs.smartrecruiters.com/",
+                    "://careers.smartrecruiters.com/",
+                    1,
+                )
+                canonical = self._execute(
+                    conn,
+                    "SELECT id FROM sources WHERE board_url=?",
+                    (normalized_url,),
+                ).fetchone()
+                if canonical and canonical["id"] != source["id"]:
+                    self._execute(
+                        conn,
+                        "UPDATE jobs SET source_id=? WHERE source_id=?",
+                        (canonical["id"], source["id"]),
+                    )
+                    self._execute(conn, "DELETE FROM sources WHERE id=?", (source["id"],))
+                else:
+                    self._execute(
+                        conn,
+                        "UPDATE sources SET board_url=? WHERE id=?",
+                        (normalized_url, source["id"]),
+                    )
+            conn.commit()
+
     def prune(self) -> dict[str, int]:
         from datetime import timedelta
         cutoff_jobs = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
