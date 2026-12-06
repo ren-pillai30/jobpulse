@@ -123,8 +123,8 @@ export function RoleCard({
   const level = role.detected_level && (!internshipLevel || internshipTitleRegex.test(role.title))
     ? levelNames[role.detected_level] || role.detected_level
     : null;
-  const displayTimestamp = role.display_timestamp || role.posted_at || role.first_seen_at || role.last_seen_at;
-  const timestampLabel = role.is_baseline && !role.posted_at
+  const displayTimestamp = role.display_timestamp || role.first_seen_at;
+  const timestampLabel = role.is_baseline
     ? "Baselined"
     : relativeTime(displayTimestamp);
 

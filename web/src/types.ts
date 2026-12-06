@@ -13,7 +13,6 @@ export interface Role {
   detected_track?: string | null;
   detected_level?: string | null;
   stipend_ctc_info?: string | null;
-  posted_at?: string | null;
   first_seen_at?: string | null;
   display_timestamp?: string | null;
   last_seen_at?: string | null;

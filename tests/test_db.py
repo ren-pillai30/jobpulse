@@ -30,18 +30,6 @@ class FakeConnection:
 
 
 class DatabaseTests(unittest.TestCase):
-    def test_init_db_adds_posted_at_to_existing_jobs_table(self):
-        with TemporaryDirectory() as directory:
-            db = Database(f"sqlite:///{Path(directory) / 'test.db'}")
-            with db.connect() as conn:
-                conn.execute("CREATE TABLE jobs (id TEXT PRIMARY KEY, first_seen_at TEXT)")
-                conn.commit()
-
-            db.init_db()
-
-            columns = db.fetchall("PRAGMA table_info(jobs)")
-            self.assertIn("posted_at", [column["name"] for column in columns])
-
     def test_postgres_helpers_translate_placeholders(self):
         db = Database("postgresql://example")
         connection = FakeConnection()

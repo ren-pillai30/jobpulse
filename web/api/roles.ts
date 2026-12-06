@@ -233,8 +233,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               j.location_raw, j.normalized_locations,
               j.apply_url, j.description_text, j.detected_track, j.detected_level,
               j.min_experience_years, j.is_remote, j.last_seen_at, j.stipend_ctc_info,
-              j.is_baseline, j.posted_at, j.first_seen_at,
-              COALESCE(j.posted_at, j.first_seen_at) AS display_timestamp,
+              j.is_baseline, j.first_seen_at,
+              j.first_seen_at AS display_timestamp,
               COALESCE(s.two_sentence_summary, '') AS two_sentence_summary,
               COALESCE(s.key_requirements, '[]') AS key_requirements,
               a.match_score, COALESCE(f.action, '') AS user_decision
