@@ -242,7 +242,7 @@ class PerformanceStartupTests(unittest.TestCase):
 
         with redirect_stdout(output):
             discovered = asyncio.run(run())
-        self.assertEqual(discovered, 2)
+        self.assertEqual(discovered, len(discover.SEEDED_SOURCES) + 2)
         self.assertEqual(state["max_active"], 2)
         self.assertEqual(output.getvalue().count("Finished polling"), 2)
 

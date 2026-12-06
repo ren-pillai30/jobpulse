@@ -1,7 +1,7 @@
 import asyncio
 import hashlib
 import re
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -38,6 +38,8 @@ class SourceAdapter:
             return await self._lever(source)
         if source_type == "ashby":
             return await self._ashby(source)
+        if source_type == "smartrecruiters":
+            return await self._smartrecruiters(source)
         if source_type == "workday":
             return await self._workday(source)
         return await self._generic(source)
@@ -123,6 +125,61 @@ class SourceAdapter:
             }
             for job in jobs
         ]
+
+    async def _smartrecruiters(self, source: dict) -> list[dict]:
+        parsed_url = urlparse(source["board_url"])
+        segments = [segment for segment in parsed_url.path.strip("/").split("/") if segment]
+        if "companies" in segments:
+            company_index = segments.index("companies") + 1
+            company = segments[company_index] if company_index < len(segments) else ""
+        else:
+            company = segments[0] if segments else ""
+        if not company:
+            raise ValueError(f"Unable to determine SmartRecruiters company from {source['board_url']}")
+
+        url = f"https://api.smartrecruiters.com/v1/companies/{quote(company, safe='')}/postings"
+        jobs = []
+        offset = 0
+        total_found = 1
+        async with httpx.AsyncClient(
+            timeout=HTTP_TIMEOUT, follow_redirects=True, max_redirects=5
+        ) as client:
+            while offset < total_found:
+                response = await self._request(
+                    client,
+                    "GET",
+                    url,
+                    params={"limit": 100, "offset": offset},
+                )
+                payload = response.json()
+                postings = payload.get("content", [])
+                if not postings:
+                    break
+                for posting in postings:
+                    location = posting.get("location") or {}
+                    location_raw = location.get("fullLocation") or ", ".join(
+                        part
+                        for part in (
+                            location.get("city"),
+                            location.get("region"),
+                            location.get("country"),
+                        )
+                        if part
+                    )
+                    external_id = str(posting["id"])
+                    jobs.append({
+                        "external_id": external_id,
+                        "title": posting.get("name", ""),
+                        "company": source["company_name"],
+                        "location_raw": location_raw,
+                        "apply_url": posting.get("applyUrl")
+                        or f"https://jobs.smartrecruiters.com/{company}/{external_id}",
+                        "description_text": posting.get("description", "") or "",
+                        "source_id": source["id"],
+                    })
+                offset += len(postings)
+                total_found = int(payload.get("totalFound", offset))
+        return jobs
 
     async def _workday(self, source: dict) -> list[dict]:
         metadata = source.get("metadata", {})

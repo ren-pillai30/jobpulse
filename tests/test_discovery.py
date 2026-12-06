@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from jobpulse.db import Database
-from jobpulse.discover import company_name_from_url, discover_sources, extract_ats_links
+from jobpulse.discover import SEEDED_SOURCES, company_name_from_url, discover_sources, extract_ats_links
 
 
 class DiscoveryCompanyTests(unittest.TestCase):
@@ -69,7 +69,7 @@ class DiscoveryCompanyTests(unittest.TestCase):
             })
 
             with patch("jobpulse.discover.TRACKER_URLS", ()):
-                self.assertEqual(asyncio.run(discover_sources(db)), 0)
+                self.assertEqual(asyncio.run(discover_sources(db)), len(SEEDED_SOURCES))
 
             source = db.fetchone(
                 "SELECT board_url FROM sources WHERE company_name=?",
@@ -79,6 +79,11 @@ class DiscoveryCompanyTests(unittest.TestCase):
                 source["board_url"],
                 "https://careers.smartrecruiters.com/ExampleCo",
             )
+            seeded_count = db.fetchone(
+                "SELECT COUNT(*) AS count FROM sources WHERE company_name IN (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                tuple(company for company, _, _ in SEEDED_SOURCES),
+            )
+            self.assertEqual(seeded_count["count"], len(SEEDED_SOURCES))
 
 
 if __name__ == "__main__":

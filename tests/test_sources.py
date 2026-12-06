@@ -57,6 +57,63 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(jobs[0]["description_text"], "")
         self.assertEqual(jobs[0]["apply_url"], "https://boards.greenhouse.io/example/jobs/42")
 
+    def test_smartrecruiters_fetch_paginates_and_maps_postings(self):
+        class FakeResponse:
+            def __init__(self, payload):
+                self.payload = payload
+
+            def json(self):
+                return self.payload
+
+        class FakeClient:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_args):
+                pass
+
+        adapter = SourceAdapter()
+        source = {
+            "id": "source-2",
+            "company_name": "Example Co",
+            "source_type": "smartrecruiters",
+            "board_url": "https://careers.smartrecruiters.com/ExampleCo",
+        }
+        responses = [
+            FakeResponse({
+                "content": [{
+                    "id": "job-1",
+                    "name": "Software Engineer",
+                    "location": {"fullLocation": "Bengaluru, India"},
+                }],
+                "totalFound": 2,
+            }),
+            FakeResponse({
+                "content": [{
+                    "id": "job-2",
+                    "name": "Data Engineer",
+                    "location": {"city": "Chennai", "country": "India"},
+                    "applyUrl": "https://example.test/apply/job-2",
+                }],
+                "totalFound": 2,
+            }),
+        ]
+
+        async def run():
+            with patch("jobpulse.sources.httpx.AsyncClient", return_value=FakeClient()), \
+                 patch.object(adapter, "_request", new=AsyncMock(side_effect=responses)) as request:
+                jobs = await adapter.fetch(source)
+                self.assertEqual(request.await_count, 2)
+                self.assertEqual(request.await_args_list[0].kwargs["params"], {"limit": 100, "offset": 0})
+                self.assertEqual(request.await_args_list[1].kwargs["params"], {"limit": 100, "offset": 1})
+            return jobs
+
+        jobs = asyncio.run(run())
+        self.assertEqual([job["external_id"] for job in jobs], ["job-1", "job-2"])
+        self.assertEqual(jobs[0]["location_raw"], "Bengaluru, India")
+        self.assertEqual(jobs[0]["apply_url"], "https://jobs.smartrecruiters.com/ExampleCo/job-1")
+        self.assertEqual(jobs[1]["apply_url"], "https://example.test/apply/job-2")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,6 +12,18 @@ TRACKER_URLS = (
     "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/README.md",
 )
 
+SEEDED_SOURCES: tuple[tuple[str, str, str], ...] = (
+    ("Groww", "greenhouse", "https://boards.greenhouse.io/groww"),
+    ("InMobi", "greenhouse", "https://boards.greenhouse.io/inmobi"),
+    ("Stripe", "greenhouse", "https://boards.greenhouse.io/stripe"),
+    ("CRED", "lever", "https://jobs.lever.co/cred"),
+    ("Meesho", "lever", "https://jobs.lever.co/meesho"),
+    ("Composio", "ashby", "https://jobs.ashbyhq.com/composio"),
+    ("Freshworks", "smartrecruiters", "https://careers.smartrecruiters.com/Freshworks"),
+    ("Swiggy", "smartrecruiters", "https://careers.smartrecruiters.com/Swiggy"),
+    ("NielsenIQ", "smartrecruiters", "https://careers.smartrecruiters.com/NielsenIQ"),
+)
+
 
 def greenhouse_dorks(location: str = "India") -> list[str]:
     return [
@@ -85,6 +97,15 @@ def company_name_from_url(url: str, source_type: str) -> str:
 async def discover_sources(db: Database) -> int:
     count = 0
     db.normalize_smartrecruiters_sources()
+    for company_name, source_type, board_url in SEEDED_SOURCES:
+        db.upsert_source({
+            "company_name": company_name,
+            "source_type": source_type,
+            "board_url": board_url,
+            "metadata": {},
+        })
+        count += 1
+
     async with httpx.AsyncClient(
         timeout=HTTP_TIMEOUT, follow_redirects=True, max_redirects=5
     ) as client:

@@ -43,6 +43,11 @@ const technicalTrackValues = [
 ];
 const technicalTitleKeywords = [...new Set(Object.values(trackDefinitions).flatMap(({ keywords }) => keywords))]
   .filter((keyword) => keyword !== "intern");
+const locationText = "CONCAT_WS(' ', COALESCE(j.location_raw, ''), COALESCE(j.normalized_locations, ''))";
+const isIndiaExpression = `(
+  ${locationText} ~* '\\y(india|bengaluru|bangalore|chennai|hyderabad|pune|mumbai|delhi|noida|gurugram|gurgaon|ncr|kolkata|ahmedabad|kochi|trivandrum|thiruvananthapuram|coimbatore|jaipur|chandigarh|indore)\\y'
+  AND NOT (${locationText} ~* '\\y(us[- ]only|united states|usa|north america|emea|uk[- ]only|canada)\\y')
+)`;
 
 function normalizedTrack(value: string): string {
   const normalized = value.trim().toLowerCase().replace(/[\/\s_]+/g, "-").replace(/-+/g, "-");
@@ -163,11 +168,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (location) {
       const locationColumns = ["j.location_raw", "j.normalized_locations"];
       if (normalizedTrack(location) === "remote-india" || location.toLowerCase() === "remote india") {
-        const remoteMatches = locationColumns.flatMap((column) => [
-          `(COALESCE(${column}, '') ILIKE '%remote%' AND COALESCE(${column}, '') ILIKE '%india%')`,
-          `COALESCE(${column}, '') ~* '\\y(india.*remote|remote.*india|work from home.*india)\\y'`,
-        ]);
-        conditions.push(`(${remoteMatches.join(" OR ")})`);
+        const remoteIndicator = [
+          ...locationColumns.map((column) => `COALESCE(${column}, '') ILIKE '%remote%'`),
+          "COALESCE(j.title, '') ILIKE '%remote%'",
+        ].join(" OR ");
+        const indiaEligible = `${locationText} ~* '\\y(india|bengaluru|bangalore|chennai|hyderabad|pune|mumbai|delhi|noida|gurugram|gurgaon|ncr|apac)\\y'`;
+        const restrictedRegion = `${locationText} ~* '\\y(us|usa|united states|north america|canada|uk|united kingdom|europe|emea|latam)\\y|u\\.s\\.'`;
+        conditions.push(`((${remoteIndicator}) AND (${indiaEligible}) AND NOT (${restrictedRegion}))`);
+      } else if (location.toLowerCase() === "all india" || location.toLowerCase() === "within india") {
+        conditions.push(isIndiaExpression);
       } else {
         const cityKeywords = location.toLowerCase() === "bengaluru"
           ? ["Bengaluru", "Bangalore"]
@@ -186,6 +195,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const selectRoles = `SELECT j.id, j.title,
+              ${isIndiaExpression} AS is_india,
               COALESCE(NULLIF(j.company, ''), src.company_name, '') AS company,
               j.location_raw, j.normalized_locations,
               j.apply_url, j.description_text, j.detected_track, j.detected_level,
@@ -212,7 +222,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const fetchByBaseline = (isBaseline: boolean) => query(
       `${selectRoles}
        WHERE ${filterSql} AND COALESCE(j.is_baseline, 0) = ${isBaseline ? 1 : 0}
-       ORDER BY ${isBaseline ? "j.first_seen_at DESC" : "a.match_score DESC NULLS LAST, j.last_seen_at DESC"}
+       ORDER BY ${isBaseline
+         ? "is_india DESC, j.first_seen_at DESC"
+         : `${!location || location.toLowerCase() === "all" ? "is_india DESC, " : ""}a.match_score DESC NULLS LAST, COALESCE(j.first_seen_at, j.last_seen_at) DESC`}
        LIMIT ${isBaseline ? 60 : 200}`,
       parameters,
     );

@@ -34,7 +34,7 @@ const trackFilters = [
   ["fullstack", "Fullstack"], ["ml", "AI / ML"], ["data", "Data"], ["devops_sre", "DevOps"],
   ["miscellaneous", "Miscellaneous"],
 ];
-const locationFilters = ["All", "Bengaluru", "Chennai", "Hyderabad", "Pune", "Delhi NCR", "Remote India"];
+const locationFilters = ["All", "All India", "Bengaluru", "Chennai", "Hyderabad", "Pune", "Delhi NCR", "Remote India"];
 
 function getUserId(): string {
   const saved = localStorage.getItem("jobpulse-user-id");
