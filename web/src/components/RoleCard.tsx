@@ -1,5 +1,6 @@
 import { ArrowUpRight, Check, Clock3, MapPin, Sparkles } from "lucide-react";
 import type { FeedbackAction, Role } from "../types";
+import { relativeTime } from "../utils/time";
 
 interface RoleCardProps {
   role: Role;
@@ -69,17 +70,6 @@ function locationNames(role: Role): string[] {
   return role.location_raw ? [role.location_raw] : ["Location unspecified"];
 }
 
-function relativeTime(timestamp?: string | null): string {
-  if (!timestamp) return "Recently added";
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return "Recently added";
-  const hours = Math.max(0, Math.floor((Date.now() - date.getTime()) / 3_600_000));
-  if (hours < 1) return "Just now";
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
-}
-
 function inferTrackFromTitle(title: string): string | null {
   const normalized = title.toLowerCase();
   if (nonEngineeringTitleRegex.test(title)) return "miscellaneous";
@@ -133,6 +123,10 @@ export function RoleCard({
   const level = role.detected_level && (!internshipLevel || internshipTitleRegex.test(role.title))
     ? levelNames[role.detected_level] || role.detected_level
     : null;
+  const displayTimestamp = role.display_timestamp || role.posted_at || role.first_seen_at || role.last_seen_at;
+  const timestampLabel = role.is_baseline && !role.posted_at
+    ? "Baselined"
+    : relativeTime(displayTimestamp);
 
   return (
     <article className="group flex min-h-[350px] w-full min-w-0 flex-col rounded-2xl border border-zinc-800 bg-[#111114] p-4 transition duration-200 hover:-translate-y-0.5 hover:border-zinc-700 hover:shadow-[0_12px_42px_rgba(0,0,0,0.28)] sm:p-6">
@@ -166,7 +160,7 @@ export function RoleCard({
         )}
         <span className="meta-chip font-mono text-[10px]">
           <Clock3 size={12} />
-          {relativeTime(role.last_seen_at)}
+          {timestampLabel}
         </span>
       </div>
 

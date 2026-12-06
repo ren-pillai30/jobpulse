@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS jobs (
  target_batches TEXT DEFAULT '[]', detected_track TEXT, detected_level TEXT,
  stipend_ctc_info TEXT, embedding TEXT, status TEXT DEFAULT 'OPEN',
  consecutive_misses INTEGER DEFAULT 0, is_baseline INTEGER DEFAULT 0,
- first_seen_at TEXT, last_seen_at TEXT, closed_at TEXT
+ first_seen_at TEXT, posted_at TEXT, last_seen_at TEXT, closed_at TEXT
 );
 CREATE TABLE IF NOT EXISTS summaries (
  job_id TEXT PRIMARY KEY, two_sentence_summary TEXT, key_requirements TEXT,
@@ -109,6 +109,7 @@ class Database:
                         statement = statement.strip()
                         if statement:
                             cursor.execute(statement)
+                    cursor.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS posted_at TEXT")
                     cursor.execute(
                         "CREATE INDEX IF NOT EXISTS jobs_embedding_hnsw "
                         "ON jobs USING hnsw (embedding vector_cosine_ops)"
@@ -117,6 +118,9 @@ class Database:
             return
         with self.connect() as conn:
             conn.executescript(SCHEMA)
+            job_columns = conn.execute("PRAGMA table_info(jobs)").fetchall()
+            if not any(column["name"] == "posted_at" for column in job_columns):
+                conn.execute("ALTER TABLE jobs ADD COLUMN posted_at TEXT")
             conn.commit()
 
     def _execute(self, conn, sql: str, params: Iterable[Any] = ()):
