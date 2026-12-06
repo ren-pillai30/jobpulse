@@ -221,7 +221,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-obsidian text-zinc-100">
       <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur-md">
-        <div className="mx-auto flex h-[72px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
+        <div className="mx-auto flex min-h-[72px] max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-7 lg:flex-nowrap lg:px-10">
           <a href="/" className="flex shrink-0 items-center gap-3" aria-label="JobPulse home">
             <span className="relative grid h-9 w-9 place-items-center rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-300 shadow-glow">
               <Activity size={18} strokeWidth={2.2} />
@@ -247,7 +247,7 @@ export default function App() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
             <div className="hidden items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 sm:flex">
               <span className={`h-1.5 w-1.5 rounded-full ${apiError ? "bg-rose-400" : loading ? "animate-pulse bg-cyan-300" : "bg-emerald-400"}`} />
               <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-zinc-400">{apiError ? "Disconnected" : loading ? "Syncing" : "Feed live"}</span>
@@ -276,25 +276,25 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1440px] px-4 pb-16 pt-8 sm:px-7 sm:pt-10 lg:px-10">
-        <section className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+      <main className="mx-auto max-w-[1440px] px-4 pb-16 pt-6 sm:px-7 sm:pt-8 lg:px-10">
+        <section className="scroll-mt-32 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
-            <p className="mb-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-emerald-300/80">
+            <p className="mb-2 flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-emerald-300/80">
               <span className="h-px w-5 bg-emerald-400/70" />
               Developer role intelligence
             </p>
             <h1 className="text-3xl font-extrabold tracking-[-0.055em] text-white sm:text-4xl">Find your next move.</h1>
             <p className="mt-2 max-w-xl text-sm leading-6 text-zinc-500">A clean signal across internships and early-career engineering roles.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-[#111114] px-4 py-3">
+          <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:w-auto">
+            <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-zinc-800 bg-[#111114] px-4 py-3">
               <span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-500/10 text-emerald-300"><BriefcaseBusiness size={17} /></span>
               <div>
                 <div className="font-mono text-lg font-semibold leading-none text-white">{loading ? "—" : roles.length}</div>
                 <div className="mt-1 text-[10px] text-zinc-500">roles in this view</div>
               </div>
             </div>
-            <div className="hidden items-center gap-3 rounded-2xl border border-zinc-800 bg-[#111114] px-4 py-3 sm:flex">
+            <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-zinc-800 bg-[#111114] px-4 py-3">
               <span className="grid h-9 w-9 place-items-center rounded-xl bg-cyan-500/10 text-cyan-300"><Sparkles size={17} /></span>
               <div>
                 <div className="font-mono text-lg font-semibold leading-none text-white">{configuredFilters}</div>
@@ -327,7 +327,7 @@ export default function App() {
             <div className="flex flex-col gap-4 border-t border-zinc-800/70 pt-4">
               <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center">
                 <span className="w-16 shrink-0 font-mono text-[9px] uppercase tracking-[0.18em] text-zinc-600">Track</span>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="min-w-0 flex flex-wrap gap-2">
                   {trackFilters.map(([value, label]) => (
                     <button key={value} type="button" onClick={() => setTrack(value)} aria-pressed={track === value} className={`rounded-lg border px-3 py-2 text-[10px] font-semibold transition ${
                       track === value ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-transparent text-zinc-500 hover:border-zinc-800 hover:bg-zinc-900 hover:text-zinc-200"
@@ -339,7 +339,7 @@ export default function App() {
               </div>
               <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center">
                 <span className="w-16 shrink-0 font-mono text-[9px] uppercase tracking-[0.18em] text-zinc-600">Location</span>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="min-w-0 flex flex-wrap gap-2">
                   {locationFilters.map((item) => {
                     const active = location === item;
                     return (
@@ -419,7 +419,7 @@ export default function App() {
       </main>
 
       {toast && (
-        <div role="status" className="fixed bottom-5 right-5 z-40 flex max-w-sm items-center gap-3 rounded-2xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-xs text-zinc-200 shadow-xl">
+        <div role="status" className="fixed inset-x-4 bottom-4 z-40 flex max-w-sm items-center gap-3 rounded-2xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-xs text-zinc-200 shadow-xl sm:inset-x-auto sm:bottom-5 sm:right-5">
           <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-300"><Check size={14} /></span>
           <span className="flex-1">{toast}</span>
           <button type="button" onClick={() => setToast("")} aria-label="Dismiss notification" className="text-zinc-600 hover:text-white"><X size={14} /></button>

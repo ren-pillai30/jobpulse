@@ -86,7 +86,7 @@ function PillPicker({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(value)}
-            className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+            className={`max-w-full whitespace-normal break-words rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
               active
                 ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
                 : "border-zinc-800 bg-zinc-950 text-zinc-500 hover:border-zinc-700 hover:text-zinc-200"
@@ -193,27 +193,27 @@ export function SettingsModal({ userId, onClose, onSaved }: SettingsModalProps) 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-2 backdrop-blur-sm sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
-      <section role="dialog" aria-modal="true" aria-labelledby="settings-title" className="modal-scrollbar my-auto max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-zinc-800 bg-[#111114] shadow-2xl shadow-black/60">
-        <header className="sticky top-0 z-10 flex items-start justify-between border-b border-zinc-800 bg-[#111114]/95 px-6 py-5 backdrop-blur-md sm:px-8">
-          <div>
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-cyan-500/20 bg-cyan-500/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-cyan-300">
+      <section role="dialog" aria-modal="true" aria-labelledby="settings-title" className="modal-scrollbar my-auto max-h-[92vh] w-full min-w-0 max-w-3xl overflow-y-auto rounded-3xl border border-zinc-800 bg-[#111114] shadow-2xl shadow-black/60">
+        <header className="sticky top-0 z-10 flex flex-wrap items-start justify-between gap-3 border-b border-zinc-800 bg-[#111114]/95 px-4 py-4 backdrop-blur-md sm:px-8 sm:py-5">
+          <div className="min-w-0 flex-1">
+            <div className="mb-2 inline-flex max-w-full flex-wrap items-center gap-2 rounded-full border border-cyan-500/20 bg-cyan-500/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-cyan-300 [overflow-wrap:anywhere]">
               <Bell size={12} />
               Control room
             </div>
-            <h2 id="settings-title" className="text-xl font-bold tracking-tight text-white">Preferences &amp; alerts</h2>
-            <p className="mt-1 text-sm text-zinc-500">Tune the signal and choose where it lands.</p>
+            <h2 id="settings-title" className="break-words text-xl font-bold tracking-tight text-white">Preferences &amp; alerts</h2>
+            <p className="mt-1 text-sm text-zinc-500 [overflow-wrap:anywhere]">Tune the signal and choose where it lands.</p>
           </div>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Close settings" className="rounded-xl p-2 text-zinc-500 transition hover:bg-zinc-800 hover:text-white">
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close settings" className="shrink-0 rounded-xl p-2 text-zinc-500 transition hover:bg-zinc-800 hover:text-white">
             <X size={18} />
           </button>
         </header>
 
-        <div className="space-y-7 px-6 py-6 sm:px-8">
+        <div className="min-w-0 space-y-7 px-4 py-5 sm:px-8 sm:py-6">
           <section>
             <h3 className="mb-3 text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Role tracks</h3>
             <PillPicker values={tracks} selected={profile.track_preferences} onChange={(value) => toggleList("track_preferences", value)} />
@@ -256,12 +256,12 @@ export function SettingsModal({ userId, onClose, onSaved }: SettingsModalProps) 
           </section>
 
           <section>
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <div>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
                 <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Custom career URLs</h3>
                 <p className="mt-1 text-[11px] text-zinc-600">Add up to five company boards to monitor.</p>
               </div>
-              <span className="font-mono text-[10px] text-zinc-500">{profile.custom_career_urls.length}/5</span>
+              <span className="shrink-0 font-mono text-[10px] text-zinc-500">{profile.custom_career_urls.length}/5</span>
             </div>
             <div className="flex gap-2">
               <input value={newCareerUrl} onChange={(event) => setNewCareerUrl(event.target.value)} placeholder="https://careers.company.com" className="field-control min-w-0 flex-1" />
@@ -291,12 +291,12 @@ export function SettingsModal({ userId, onClose, onSaved }: SettingsModalProps) 
                 <p className="text-[11px] text-zinc-600">Times are stored in UTC.</p>
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-xs text-zinc-500">Start
-                <input type="time" value={hourValue(profile.quiet_hours_start)} onChange={(event) => update("quiet_hours_start", event.target.value ? Number(event.target.value.slice(0, 2)) : null)} className="field-control mt-2" />
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+              <label className="min-w-0 text-xs text-zinc-500">Start
+                <input type="time" value={hourValue(profile.quiet_hours_start)} onChange={(event) => update("quiet_hours_start", event.target.value ? Number(event.target.value.slice(0, 2)) : null)} className="field-control mt-2 px-2 sm:px-3.5" />
               </label>
-              <label className="text-xs text-zinc-500">End
-                <input type="time" value={hourValue(profile.quiet_hours_end)} onChange={(event) => update("quiet_hours_end", event.target.value ? Number(event.target.value.slice(0, 2)) : null)} className="field-control mt-2" />
+              <label className="min-w-0 text-xs text-zinc-500">End
+                <input type="time" value={hourValue(profile.quiet_hours_end)} onChange={(event) => update("quiet_hours_end", event.target.value ? Number(event.target.value.slice(0, 2)) : null)} className="field-control mt-2 px-2 sm:px-3.5" />
               </label>
             </div>
             <label className="mt-4 block max-w-xs text-xs text-zinc-500">Daily alert cap
@@ -307,23 +307,23 @@ export function SettingsModal({ userId, onClose, onSaved }: SettingsModalProps) 
           <section>
             <h3 className="mb-3 text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Delivery channels</h3>
             <div className="space-y-3">
-              <div className="flex items-center justify-between rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4">
-                <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/60 p-3 sm:p-4">
+                <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-1">
                   <span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-500/10 text-indigo-300"><Send size={16} /></span>
-                  <div><p className="text-sm font-semibold text-zinc-200">Discord alerts</p><p className="text-[11px] text-zinc-600">Deliver new matches to a webhook</p></div>
+                  <div className="min-w-0 [overflow-wrap:anywhere]"><p className="text-sm font-semibold text-zinc-200">Discord alerts</p><p className="text-[11px] text-zinc-600">Deliver new matches to a webhook</p></div>
                 </div>
-                <Toggle checked={Boolean(profile.discord_notifications_enabled)} label="Enable Discord alerts" onChange={() => update("discord_notifications_enabled", !profile.discord_notifications_enabled)} />
+                <div className="shrink-0"><Toggle checked={Boolean(profile.discord_notifications_enabled)} label="Enable Discord alerts" onChange={() => update("discord_notifications_enabled", !profile.discord_notifications_enabled)} /></div>
               </div>
-              <div className="flex items-center justify-between rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4">
-                <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/60 p-3 sm:p-4">
+                <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-1">
                   <span className="grid h-9 w-9 place-items-center rounded-xl bg-cyan-500/10 text-cyan-300"><Globe2 size={16} /></span>
-                  <div><p className="text-sm font-semibold text-zinc-200">Email alerts</p><p className="text-[11px] text-zinc-600">Send role digests to your profile email</p></div>
+                  <div className="min-w-0 [overflow-wrap:anywhere]"><p className="text-sm font-semibold text-zinc-200">Email alerts</p><p className="text-[11px] text-zinc-600">Send role digests to your profile email</p></div>
                 </div>
-                <Toggle checked={Boolean(profile.email_notifications_enabled)} label="Enable email alerts" onChange={() => update("email_notifications_enabled", !profile.email_notifications_enabled)} />
+                <div className="shrink-0"><Toggle checked={Boolean(profile.email_notifications_enabled)} label="Enable email alerts" onChange={() => update("email_notifications_enabled", !profile.email_notifications_enabled)} /></div>
               </div>
             </div>
             <label className="mt-4 block">
-              <span className="mb-2 flex items-center justify-between text-xs font-semibold text-zinc-400">
+              <span className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-zinc-400">
                 Discord webhook URL
                 <span className={`inline-flex items-center gap-1 text-[10px] ${webhookValid ? "text-emerald-300" : profile.discord_webhook_url ? "text-rose-300" : "text-zinc-600"}`}>
                   <ShieldCheck size={12} />
@@ -339,7 +339,7 @@ export function SettingsModal({ userId, onClose, onSaved }: SettingsModalProps) 
                 className="field-control font-mono text-xs"
               />
             </label>
-            <button type="button" onClick={() => void testDiscord()} disabled={!webhookValid || busy} className="mt-3 inline-flex items-center gap-2 rounded-xl border border-indigo-400/20 bg-indigo-500/10 px-3.5 py-2.5 text-xs font-semibold text-indigo-200 transition hover:border-indigo-300/40 hover:bg-indigo-500/15 disabled:cursor-not-allowed disabled:opacity-40">
+            <button type="button" onClick={() => void testDiscord()} disabled={!webhookValid || busy} className="mt-3 inline-flex max-w-full flex-wrap items-center gap-2 whitespace-normal rounded-xl border border-indigo-400/20 bg-indigo-500/10 px-3.5 py-2.5 text-xs font-semibold text-indigo-200 transition hover:border-indigo-300/40 hover:bg-indigo-500/15 disabled:cursor-not-allowed disabled:opacity-40">
               {busy ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />}
               Send test ping
             </button>
@@ -349,8 +349,8 @@ export function SettingsModal({ userId, onClose, onSaved }: SettingsModalProps) 
           {toast && <p role="status" className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">{toast}</p>}
 
           <footer className="flex flex-col-reverse gap-3 border-t border-zinc-800 pt-5 sm:flex-row sm:justify-end">
-            <button type="button" onClick={onClose} className="rounded-xl border border-zinc-800 px-4 py-3 text-sm font-semibold text-zinc-400 transition hover:border-zinc-700 hover:text-white">Cancel</button>
-            <button type="button" onClick={() => void saveChanges()} disabled={busy} className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-400 px-5 py-3 text-sm font-bold text-zinc-950 transition hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-60">
+            <button type="button" onClick={onClose} className="w-full max-w-full whitespace-normal rounded-xl border border-zinc-800 px-4 py-3 text-sm font-semibold text-zinc-400 transition hover:border-zinc-700 hover:text-white sm:w-auto">Cancel</button>
+            <button type="button" onClick={() => void saveChanges()} disabled={busy} className="inline-flex w-full max-w-full flex-wrap items-center justify-center gap-2 whitespace-normal rounded-xl bg-emerald-400 px-5 py-3 text-center text-sm font-bold text-zinc-950 transition hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-60 sm:w-auto">
               {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Check size={16} />}
               Save preferences
             </button>

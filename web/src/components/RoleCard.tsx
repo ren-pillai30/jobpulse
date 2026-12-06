@@ -34,6 +34,10 @@ const levelNames: Record<string, string> = {
   senior: "Senior",
 };
 
+const nonEngineeringTitleRegex = /(?:^|[^a-z])(?:social media|content|marketing|sales|account executive|recruiter|hr|operations|product ops|finance|legal|customer success)(?:$|[^a-z])/i;
+const internshipTitleRegex = /\b(?:intern|internship|co-op|coop|trainee|apprentice)\b/i;
+const sweEngineeringTitleRegex = /(?:^|[^a-z])(?:software engineer|swe|sde|developer|forward deployed|member of technical staff|mts|systems engineer|application engineer)(?:$|[^a-z])/i;
+
 const feedbackOptions: { action: FeedbackAction; label: string }[] = [
   { action: "relevant", label: "Relevant" },
   { action: "not_relevant", label: "Not relevant" },
@@ -78,6 +82,7 @@ function relativeTime(timestamp?: string | null): string {
 
 function inferTrackFromTitle(title: string): string | null {
   const normalized = title.toLowerCase();
+  if (nonEngineeringTitleRegex.test(title)) return "miscellaneous";
   const inferenceOrder: [string, string[]][] = [
     ["ml", ["ai", "ml", "machine learning", "deep learning", "llm", "nlp", "computer vision", "research engineer", "applied scientist"]],
     ["data", ["data engineer", "data scientist", "data analyst", "analytics"]],
@@ -85,10 +90,14 @@ function inferTrackFromTitle(title: string): string | null {
     ["backend", ["backend", "back-end", "back end", "distributed systems", "systems engineer", "platform engineer", "api"]],
     ["frontend", ["frontend", "front-end", "front end", "ui engineer", "react", "web developer"]],
     ["devops_sre", ["devops", "sre", "site reliability", "cloud", "infrastructure", "kubernetes"]],
-    ["swe", ["software engineer", "swe", "sde", "developer", "forward deployed", "member of technical staff", "mts", "intern"]],
+    ["swe", ["software engineer", "swe", "sde", "developer", "forward deployed", "member of technical staff", "mts", "systems engineer", "application engineer"]],
   ];
-  const match = inferenceOrder.find(([, keywords]) => keywords.some((keyword) => normalized.includes(keyword)));
-  return match?.[0] ?? null;
+  const match = inferenceOrder.find(([track, keywords]) =>
+    track === "swe"
+      ? sweEngineeringTitleRegex.test(title)
+      : keywords.some((keyword) => normalized.includes(keyword)),
+  );
+  return match?.[0] ?? "miscellaneous";
 }
 
 function matchBadge(score?: number | null) {
@@ -114,22 +123,28 @@ export function RoleCard({
   const roleRequirements = requirements(role.key_requirements).slice(0, 5);
   const locations = locationNames(role);
   const detectedTrack = role.detected_track?.toLowerCase();
-  const track = detectedTrack
-    ? trackNames[detectedTrack] || role.detected_track
-    : inferTrackFromTitle(role.title);
-  const level = role.detected_level ? levelNames[role.detected_level] || role.detected_level : null;
+  const inferredTrack = inferTrackFromTitle(role.title);
+  const track = detectedTrack === "swe" && inferredTrack === "miscellaneous"
+    ? trackNames.miscellaneous
+    : detectedTrack
+      ? trackNames[detectedTrack] || role.detected_track
+      : inferredTrack;
+  const internshipLevel = ["internship", "intern_summer", "intern_6m_ppo"].includes(role.detected_level || "");
+  const level = role.detected_level && (!internshipLevel || internshipTitleRegex.test(role.title))
+    ? levelNames[role.detected_level] || role.detected_level
+    : null;
 
   return (
-    <article className="group flex min-h-[350px] flex-col rounded-2xl border border-zinc-800 bg-[#111114] p-5 transition duration-200 hover:-translate-y-0.5 hover:border-zinc-700 hover:shadow-[0_12px_42px_rgba(0,0,0,0.28)] sm:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
+    <article className="group flex min-h-[350px] w-full min-w-0 flex-col rounded-2xl border border-zinc-800 bg-[#111114] p-4 transition duration-200 hover:-translate-y-0.5 hover:border-zinc-700 hover:shadow-[0_12px_42px_rgba(0,0,0,0.28)] sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <div className="mb-2 flex items-center gap-2">
             <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-zinc-800 bg-zinc-900 text-[11px] font-bold text-emerald-300">
               {role.company.slice(0, 1).toUpperCase()}
             </span>
-            <span className="truncate text-sm font-semibold text-zinc-300">{role.company}</span>
+            <span className="min-w-0 break-words text-sm font-semibold text-zinc-300 [overflow-wrap:anywhere]">{role.company}</span>
           </div>
-          <h2 className="text-lg font-bold leading-snug tracking-tight text-white">{role.title}</h2>
+          <h2 className="min-w-0 text-lg font-bold leading-snug tracking-tight text-white [overflow-wrap:anywhere]">{role.title}</h2>
         </div>
         <div className="shrink-0">{matchBadge(role.match_score)}</div>
       </div>
@@ -157,9 +172,9 @@ export function RoleCard({
 
       <div className="mt-5 flex-1">
         {role.two_sentence_summary ? (
-          <p className="text-sm leading-6 text-zinc-300">{role.two_sentence_summary}</p>
+          <p className="text-sm leading-6 text-zinc-300 [overflow-wrap:anywhere]">{role.two_sentence_summary}</p>
         ) : (
-          <p className="text-sm leading-6 text-zinc-500">A role summary will appear when details are available.</p>
+          <p className="text-sm leading-6 text-zinc-500 [overflow-wrap:anywhere]">A role summary will appear when details are available.</p>
         )}
 
         {roleRequirements.length > 0 && (
@@ -167,7 +182,7 @@ export function RoleCard({
             {roleRequirements.map((requirement) => (
               <li key={requirement} className="flex gap-2.5 text-xs leading-5 text-zinc-400">
                 <Check size={14} className="mt-0.5 shrink-0 text-emerald-500" />
-                <span>{requirement}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{requirement}</span>
               </li>
             ))}
           </ul>
@@ -190,8 +205,8 @@ export function RoleCard({
         )}
       </div>
 
-      <footer className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-4">
-        <div className="flex flex-wrap gap-1.5">
+      <footer className="mt-5 flex min-w-0 flex-col items-stretch gap-3 border-t border-zinc-800/80 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex w-full min-w-0 flex-wrap gap-1.5 sm:w-auto">
           {feedbackOptions.map(({ action, label }) => {
             const active = selectedFeedback === action;
             return (
@@ -200,7 +215,7 @@ export function RoleCard({
                 type="button"
                 disabled={feedbackPending}
                 onClick={() => onFeedback?.(role, action)}
-                className={`rounded-lg px-2.5 py-2 text-[11px] font-semibold transition disabled:cursor-wait disabled:opacity-50 ${
+                className={`max-w-full whitespace-normal break-words rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold transition disabled:cursor-wait disabled:opacity-50 ${
                   active
                     ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30"
                     : "text-zinc-500 hover:bg-zinc-800/80 hover:text-zinc-200"
@@ -216,7 +231,7 @@ export function RoleCard({
           target="_blank"
           rel="noreferrer"
           aria-disabled={!role.apply_url}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+          className={`inline-flex w-full min-w-0 max-w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-center text-xs font-bold transition [overflow-wrap:anywhere] sm:w-auto ${
             role.apply_url
               ? "bg-emerald-400 text-zinc-950 shadow-glow hover:bg-emerald-300"
               : "pointer-events-none bg-zinc-800 text-zinc-500"

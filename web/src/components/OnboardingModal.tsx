@@ -119,32 +119,32 @@ export function OnboardingModal({ userId, onClose, onSaved }: OnboardingModalPro
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-2 backdrop-blur-sm sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
-      <section role="dialog" aria-modal="true" aria-labelledby="resume-title" className="modal-scrollbar my-auto max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-zinc-800 bg-[#111114] shadow-2xl shadow-black/60">
-        <header className="flex items-start justify-between border-b border-zinc-800 px-6 py-5 sm:px-8">
-          <div>
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-emerald-300">
+      <section role="dialog" aria-modal="true" aria-labelledby="resume-title" className="modal-scrollbar my-auto max-h-[92vh] w-full min-w-0 max-w-2xl overflow-y-auto rounded-3xl border border-zinc-800 bg-[#111114] shadow-2xl shadow-black/60">
+        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-800 px-4 py-4 sm:px-8 sm:py-5">
+          <div className="min-w-0 flex-1">
+            <div className="mb-2 inline-flex max-w-full flex-wrap items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-emerald-300 [overflow-wrap:anywhere]">
               <Sparkles size={12} />
               Local resume parsing
             </div>
-            <h2 id="resume-title" className="text-xl font-bold tracking-tight text-white">Build your signal profile</h2>
-            <p className="mt-1 text-sm text-zinc-500">Your resume stays in this browser. Only extracted preferences are saved.</p>
+            <h2 id="resume-title" className="break-words text-xl font-bold tracking-tight text-white">Build your signal profile</h2>
+            <p className="mt-1 text-sm text-zinc-500 [overflow-wrap:anywhere]">Your resume stays in this browser. Only extracted preferences are saved.</p>
           </div>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Close dialog" className="rounded-xl p-2 text-zinc-500 transition hover:bg-zinc-800 hover:text-white">
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close dialog" className="shrink-0 rounded-xl p-2 text-zinc-500 transition hover:bg-zinc-800 hover:text-white">
             <X size={18} />
           </button>
         </header>
 
-        <div className="px-6 py-6 sm:px-8">
-          <div className="mb-5 flex w-fit rounded-xl border border-zinc-800 bg-zinc-950 p-1">
-            <button type="button" onClick={() => setTab("upload")} className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${tab === "upload" ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-200"}`}>
+        <div className="min-w-0 px-4 py-5 sm:px-8 sm:py-6">
+          <div className="mb-5 flex w-full rounded-xl border border-zinc-800 bg-zinc-950 p-1 sm:w-fit">
+            <button type="button" onClick={() => setTab("upload")} className={`min-w-0 flex-1 whitespace-normal rounded-lg px-2 py-2 text-xs font-semibold transition sm:flex-none sm:px-4 ${tab === "upload" ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-200"}`}>
               Upload PDF
             </button>
-            <button type="button" onClick={() => setTab("paste")} className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${tab === "paste" ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-200"}`}>
+            <button type="button" onClick={() => setTab("paste")} className={`min-w-0 flex-1 whitespace-normal rounded-lg px-2 py-2 text-xs font-semibold transition sm:flex-none sm:px-4 ${tab === "paste" ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-200"}`}>
               Paste text
             </button>
           </div>
@@ -164,7 +164,7 @@ export function OnboardingModal({ userId, onClose, onSaved }: OnboardingModalPro
                 const file = event.dataTransfer.files[0];
                 if (file) void readPdf(file);
               }}
-              className={`flex min-h-48 w-full flex-col items-center justify-center rounded-2xl border border-dashed px-6 text-center transition ${
+              className={`flex min-h-48 w-full min-w-0 flex-col items-center justify-center rounded-2xl border border-dashed px-4 text-center transition sm:px-6 ${
                 dragging ? "border-emerald-400 bg-emerald-500/10" : "border-zinc-700 bg-zinc-950/60 hover:border-zinc-500 hover:bg-zinc-900/70"
               }`}
             >
@@ -180,7 +180,7 @@ export function OnboardingModal({ userId, onClose, onSaved }: OnboardingModalPro
                 }}
               />
               {busy ? <LoaderCircle size={25} className="animate-spin text-emerald-400" /> : <FileUp size={25} className="text-emerald-400" />}
-              <span className="mt-3 text-sm font-semibold text-zinc-200">{fileName || "Drop your resume PDF here"}</span>
+              <span className="mt-3 text-sm font-semibold text-zinc-200 [overflow-wrap:anywhere]">{fileName || "Drop your resume PDF here"}</span>
               <span className="mt-1 text-xs text-zinc-500">or browse files · PDF up to 12 MB</span>
             </button>
           ) : (
@@ -202,12 +202,12 @@ export function OnboardingModal({ userId, onClose, onSaved }: OnboardingModalPro
 
           {resumeText && (
             <div className="mt-5 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
                   <FileText size={15} className="text-cyan-400" />
                   Profile preview
                 </div>
-                {graduationYear && <span className="rounded-lg border border-cyan-500/20 bg-cyan-500/10 px-2.5 py-1 font-mono text-[10px] text-cyan-300">Class of {graduationYear}</span>}
+                {graduationYear && <span className="max-w-full break-words rounded-lg border border-cyan-500/20 bg-cyan-500/10 px-2.5 py-1 font-mono text-[10px] text-cyan-300">Class of {graduationYear}</span>}
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 {skills.length ? skills.slice(0, 14).map((skill) => (
@@ -221,10 +221,10 @@ export function OnboardingModal({ userId, onClose, onSaved }: OnboardingModalPro
           {error && <p role="alert" className="mt-4 rounded-xl border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{error}</p>}
 
           <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <button type="button" onClick={onClose} disabled={busy} className="rounded-xl border border-zinc-800 px-4 py-3 text-sm font-semibold text-zinc-400 transition hover:border-zinc-700 hover:text-white disabled:opacity-50">
+            <button type="button" onClick={onClose} disabled={busy} className="w-full max-w-full whitespace-normal rounded-xl border border-zinc-800 px-4 py-3 text-sm font-semibold text-zinc-400 transition hover:border-zinc-700 hover:text-white disabled:opacity-50 sm:w-auto">
               Cancel
             </button>
-            <button type="button" onClick={() => void saveResume()} disabled={busy} className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-400 px-5 py-3 text-sm font-bold text-zinc-950 transition hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-60">
+            <button type="button" onClick={() => void saveResume()} disabled={busy} className="inline-flex w-full max-w-full flex-wrap items-center justify-center gap-2 whitespace-normal rounded-xl bg-emerald-400 px-5 py-3 text-center text-sm font-bold text-zinc-950 transition hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-60 sm:w-auto">
               {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Sparkles size={16} />}
               Save &amp; Compute Profile
             </button>
