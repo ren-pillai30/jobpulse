@@ -32,6 +32,7 @@ const quickFilters: { id: QuickFilter; label: string }[] = [
 const trackFilters = [
   ["All", "All"], ["swe", "SWE"], ["backend", "Backend"], ["frontend", "Frontend"],
   ["fullstack", "Fullstack"], ["ml", "AI / ML"], ["data", "Data"], ["devops_sre", "DevOps"],
+  ["miscellaneous", "Miscellaneous"],
 ];
 const locationFilters = ["All", "Bengaluru", "Chennai", "Hyderabad", "Pune", "Delhi NCR", "Remote India"];
 
@@ -107,7 +108,8 @@ export default function App() {
   const [track, setTrack] = useState("All");
   const [location, setLocation] = useState("All");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
-  const [showBaselined, setShowBaselined] = useState(false);
+  const [includeBaselined, setIncludeBaselined] = useState<boolean | undefined>(undefined);
+  const [showingBaseline, setShowingBaseline] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -123,7 +125,11 @@ export default function App() {
     : quickFilter === "remote"
       ? "Remote India"
       : undefined;
-  const activeLevel = quickFilter === "new_grad" ? "new_grad" : undefined;
+  const activeLevel = quickFilter === "internships"
+    ? "internships"
+    : quickFilter === "new_grad"
+      ? "new_grad"
+      : undefined;
 
   useEffect(() => {
     let active = true;
@@ -136,20 +142,19 @@ export default function App() {
         track: track === "All" ? undefined : track,
         level: activeLevel,
         location: activeLocation,
-        includeBaseline: showBaselined,
+        includeBaseline: includeBaselined,
       })
         .then((result) => {
           if (!active) return;
-          const visible = quickFilter === "internships"
-            ? result.filter((role) => role.detected_level?.startsWith("intern"))
-            : result;
-          setRoles(visible);
+          setRoles(result.roles);
+          setShowingBaseline(result.showing_baseline);
           setLoading(false);
         })
         .catch((error: unknown) => {
           if (!active) return;
           setApiError(error instanceof Error ? error.message : "Could not load roles.");
           setRoles([]);
+          setShowingBaseline(false);
           setLoading(false);
         });
     }, search ? 180 : 0);
@@ -158,7 +163,7 @@ export default function App() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [activeLevel, activeLocation, quickFilter, refreshKey, search, showBaselined, track, userId]);
+  }, [activeLevel, activeLocation, includeBaselined, quickFilter, refreshKey, search, track, userId]);
 
   const configuredFilters = useMemo(
     () => Number(track !== "All")
@@ -362,13 +367,13 @@ export default function App() {
               <button
                 type="button"
                 role="switch"
-                aria-checked={showBaselined}
-                onClick={() => setShowBaselined((current) => !current)}
+                aria-checked={showingBaseline}
+                onClick={() => setIncludeBaselined(!showingBaseline)}
                 className="inline-flex items-center gap-2 text-[11px] font-medium text-zinc-400 transition hover:text-zinc-200"
               >
                 <span>Show baselined roles</span>
-                <span className={`relative h-5 w-9 rounded-full border transition ${showBaselined ? "border-amber-400/50 bg-amber-500/30" : "border-zinc-700 bg-zinc-800"}`}>
-                  <span className={`absolute top-0.5 h-3.5 w-3.5 rounded-full transition ${showBaselined ? "left-[18px] bg-amber-300" : "left-0.5 bg-zinc-400"}`} />
+                <span className={`relative h-5 w-9 rounded-full border transition ${showingBaseline ? "border-amber-400/50 bg-amber-500/30" : "border-zinc-700 bg-zinc-800"}`}>
+                  <span className={`absolute top-0.5 h-3.5 w-3.5 rounded-full transition ${showingBaseline ? "left-[18px] bg-amber-300" : "left-0.5 bg-zinc-400"}`} />
                 </span>
               </button>
               {configuredFilters > 0 && (

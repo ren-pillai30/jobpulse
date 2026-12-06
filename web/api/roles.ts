@@ -32,6 +32,18 @@ const trackDefinitions = {
   },
 } as const;
 
+const miscellaneousKeywords = [
+  "product", "design", "designer", "ui/ux", "ux", "operations", "finance", "legal",
+  "marketing", "sales", "human resources", "hr", "clinical", "hardware", "mechanical",
+  "customer success", "recruiting", "talent", "program manager", "project manager",
+  "business", "supply chain", "medical", "nurse", "physician",
+];
+const technicalTrackValues = [
+  "swe", "backend", "frontend", "fullstack", "ml", "ai-ml", "data", "devops", "devops_sre",
+];
+const technicalTitleKeywords = [...new Set(Object.values(trackDefinitions).flatMap(({ keywords }) => keywords))]
+  .filter((keyword) => keyword !== "intern");
+
 function normalizedTrack(value: string): string {
   const normalized = value.trim().toLowerCase().replace(/[\/\s_]+/g, "-").replace(/-+/g, "-");
   if (normalized === "ml") return "ai-ml";
@@ -39,15 +51,53 @@ function normalizedTrack(value: string): string {
   return normalized;
 }
 
+function titleMatchesKeywords(title: string, keywords: readonly string[]): boolean {
+  const normalizedTitle = title.toLowerCase();
+  return keywords.some((keyword) => normalizedTitle.includes(keyword));
+}
+
 function inferTrackFromTitle(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const title = value.toLowerCase();
+  if (
+    titleMatchesKeywords(title, miscellaneousKeywords)
+    && !titleMatchesKeywords(title, technicalTitleKeywords)
+  ) {
+    return "miscellaneous";
+  }
   const inferenceOrder = ["ai-ml", "data", "fullstack", "backend", "frontend", "devops", "swe"] as const;
   for (const track of inferenceOrder) {
     const definition = trackDefinitions[track];
     if (definition.keywords.some((keyword) => title.includes(keyword))) return track === "ai-ml" ? "ml" : track === "devops" ? "devops_sre" : track;
   }
-  return null;
+  return "miscellaneous";
+}
+
+function displayTrack(storedValue: unknown, title: unknown): string {
+  const inferred = inferTrackFromTitle(title);
+  if (
+    inferred === "miscellaneous"
+    && typeof title === "string"
+    && titleMatchesKeywords(title, miscellaneousKeywords)
+    && !titleMatchesKeywords(title, technicalTitleKeywords)
+  ) {
+    return inferred;
+  }
+  if (typeof storedValue === "string" && storedValue.trim()) {
+    const stored = storedValue.trim().toLowerCase();
+    if (stored === "swe" && inferred && inferred !== "miscellaneous") return inferred;
+    return technicalTrackValues.includes(stored) ? stored : inferred || "miscellaneous";
+  }
+  return inferred || "miscellaneous";
+}
+
+function titleKeywordCondition(
+  keywords: readonly string[],
+  addParameter: (value: string) => string,
+): string {
+  return keywords
+    .map((keyword) => `COALESCE(j.title, '') ILIKE ${addParameter(`%${keyword}%`)}`)
+    .join(" OR ");
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -58,7 +108,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const userId = queryString(req.query.user_id)?.trim() || null;
-    const includeBaseline = queryString(req.query.include_baseline) === "true";
+    const includeBaselineValue = queryString(req.query.include_baseline);
+    const includeBaseline = includeBaselineValue === "true";
+    const baselineExplicitlyDisabled = includeBaselineValue === "false";
     const parameters: SqlParameter[] = [userId];
     const conditions = ["j.status = 'OPEN'"];
     const addParameter = (value: string) => {
@@ -73,24 +125,60 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (track) {
       const key = normalizedTrack(track);
-      if (Object.prototype.hasOwnProperty.call(trackDefinitions, key)) {
+      if (key === "miscellaneous") {
+        const technicalStoredValues = technicalTrackValues
+          .map((value) => addParameter(value))
+          .join(", ");
+        const technicalTitleMatches = titleKeywordCondition(technicalTitleKeywords, addParameter);
+        const miscellaneousTitleMatches = titleKeywordCondition(miscellaneousKeywords, addParameter);
+        conditions.push(
+          `((${miscellaneousTitleMatches}) AND NOT (${technicalTitleMatches}) OR
+            (LOWER(TRIM(COALESCE(j.detected_track, ''))) NOT IN (${technicalStoredValues})
+             AND NOT (${technicalTitleMatches})))`,
+        );
+      } else if (Object.prototype.hasOwnProperty.call(trackDefinitions, key)) {
         const definition = trackDefinitions[key as keyof typeof trackDefinitions];
         const storedValues = definition.stored.map((value) => addParameter(value)).join(", ");
-        const titleMatches = definition.keywords
-          .map((keyword) => `j.title ILIKE ${addParameter(`%${keyword}%`)}`)
-          .join(" OR ");
+        const titleMatches = titleKeywordCondition(definition.keywords, addParameter);
         conditions.push(
-          `(LOWER(TRIM(COALESCE(j.detected_track, ''))) IN (${storedValues}) OR
-            ((j.detected_track IS NULL OR j.detected_track = '') AND (${titleMatches})))`,
+          `(LOWER(TRIM(COALESCE(j.detected_track, ''))) IN (${storedValues}) OR (${titleMatches}))`,
         );
       } else {
         conditions.push(`LOWER(TRIM(COALESCE(j.detected_track, ''))) = ${addParameter(key)}`);
       }
     }
-    if (level) conditions.push(`j.detected_level = ${addParameter(level)}`);
+    if (level && (level === "internships" || level.startsWith("intern"))) {
+      conditions.push(
+        `(LOWER(COALESCE(j.detected_level, '')) IN ('internship', 'intern_summer', 'intern_6m_ppo')
+          OR COALESCE(j.title, '') ~* '\\y(intern|internship|co-op|coop|trainee|apprentice)\\y')`,
+      );
+    } else if (level === "new_grad" || level === "new grad" || level === "entry") {
+      conditions.push(
+        `(LOWER(COALESCE(j.detected_level, '')) IN ('new_grad', 'new grad', 'entry', 'junior')
+          OR COALESCE(j.title, '') ~* '\\y(new grad|graduate|entry level|entry-level|junior|associate|sde[- ]?1|swe[- ]?1|engineer i)\\y')`,
+      );
+    } else if (level) {
+      conditions.push(`LOWER(COALESCE(j.detected_level, '')) = ${addParameter(level.toLowerCase())}`);
+    }
     if (location) {
-      const locationParam = addParameter(`%${location}%`);
-      conditions.push(`(j.location_raw ILIKE ${locationParam} OR j.normalized_locations ILIKE ${locationParam})`);
+      const locationColumns = ["j.location_raw", "j.normalized_locations"];
+      if (normalizedTrack(location) === "remote-india" || location.toLowerCase() === "remote india") {
+        const remoteMatches = locationColumns.flatMap((column) => [
+          `(COALESCE(${column}, '') ILIKE '%remote%' AND COALESCE(${column}, '') ILIKE '%india%')`,
+          `COALESCE(${column}, '') ~* '\\y(india.*remote|remote.*india|work from home.*india)\\y'`,
+        ]);
+        conditions.push(`(${remoteMatches.join(" OR ")})`);
+      } else {
+        const cityKeywords = location.toLowerCase() === "bengaluru"
+          ? ["Bengaluru", "Bangalore"]
+          : location.toLowerCase() === "delhi ncr"
+            ? ["Delhi", "Gurgaon", "Gurugram", "Noida", "NCR"]
+            : [location];
+        const cityMatches = locationColumns.flatMap((column) =>
+          cityKeywords.map((city) => `COALESCE(${column}, '') ILIKE ${addParameter(`%${city}%`)}`),
+        );
+        conditions.push(`(${cityMatches.join(" OR ")})`);
+      }
     }
     if (search) {
       const searchParam = addParameter(`%${search}%`);
@@ -131,22 +219,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const roles = await fetchByBaseline(false);
     let baselineRoles = includeBaseline ? await fetchByBaseline(true) : [];
-    if (!roles.length && !includeBaseline) {
-      const freshRoles = await query(
-        "SELECT 1 FROM jobs WHERE status='OPEN' AND COALESCE(is_baseline, 0)=0 LIMIT 1",
-        [],
-      );
-      if (!freshRoles.length) baselineRoles = await fetchByBaseline(true);
+    if (!roles.length && !includeBaseline && !baselineExplicitlyDisabled) {
+      baselineRoles = await fetchByBaseline(true);
     }
 
     return res.status(200).json({
       roles: [...roles, ...baselineRoles].map((role) => ({
         ...role,
-        detected_track: role.detected_track || inferTrackFromTitle(role.title),
+        detected_track: displayTrack(role.detected_track, role.title),
         is_baseline: Boolean(role.is_baseline),
         normalized_locations: parseJsonValue(role.normalized_locations),
         key_requirements: parseJsonValue(role.key_requirements),
       })),
+      showing_baseline: baselineRoles.length > 0,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to load roles";

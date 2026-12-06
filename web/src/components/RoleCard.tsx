@@ -20,6 +20,7 @@ const trackNames: Record<string, string> = {
   devops: "DevOps",
   "devops-sre": "DevOps",
   devops_sre: "DevOps",
+  miscellaneous: "Miscellaneous",
   security: "Security",
   mobile: "Mobile",
 };

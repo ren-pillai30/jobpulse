@@ -28,21 +28,21 @@ export interface JobFilters {
   includeBaseline?: boolean;
 }
 
-export async function fetchJobs(filters: JobFilters = {}): Promise<Role[]> {
+export async function fetchJobs(filters: JobFilters = {}): Promise<{ roles: Role[]; showing_baseline: boolean }> {
   const query = new URLSearchParams();
   if (filters.userId) query.set("user_id", filters.userId);
   if (filters.track) query.set("track", filters.track);
   if (filters.level) query.set("level", filters.level);
   if (filters.location) query.set("location", filters.location);
   if (filters.search) query.set("search", filters.search);
-  if (filters.includeBaseline) query.set("include_baseline", "true");
+  if (filters.includeBaseline !== undefined) query.set("include_baseline", String(filters.includeBaseline));
   const serializedQuery = query.toString();
   const suffix = serializedQuery ? `?${serializedQuery}` : "";
-  const response = await request<{ roles: Role[] }>(`/api/roles${suffix}`);
+  const response = await request<{ roles: Role[]; showing_baseline: boolean }>(`/api/roles${suffix}`);
   if (!Array.isArray(response.roles)) {
     throw new Error("Roles API response did not include a roles list");
   }
-  return response.roles;
+  return response;
 }
 
 export function fetchProfile(userId: string): Promise<UserProfile> {
